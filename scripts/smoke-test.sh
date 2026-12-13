@@ -475,9 +475,12 @@ adb shell dumpsys appwidget > "$out/appwidget-pinned.txt" 2>&1 || true
 awk '/^ *Widgets:/{f=1} /^ *Hosts:/{f=0} f' "$out/appwidget-pinned.txt" > "$out/appwidget-instances.txt"
 check "The large artwork widget lands on the home screen" "grep -q 'LargeWidget' '$out/appwidget-instances.txt'"
 adb shell input keyevent KEYCODE_HOME ; sleep 3 ; shot 37-home-widget
-dump ; cp "$out/ui.xml" "$out/ui-home-widget.txt"
-grep -o 'content-desc="[^"]*"' "$out/ui-home-widget.txt" | sort -u > "$out/home-widget-descriptions.txt" || true
-if playing; then check "The new widget shows Pause while music plays" "grep -qi 'pause' '$out/home-widget-descriptions.txt'"; fi
+for _ in 1 2 3 4 5 6; do   # the launcher can take a moment before its screen can be read
+  dump ; grep -q 'content-desc="Next"' "$out/ui.xml" && break ; sleep 2
+done
+grep -o 'content-desc="[^"]*"' "$out/ui.xml" | sort -u > "$out/home-widget-descriptions.txt" || true
+[ -s "$out/home-widget-descriptions.txt" ] || echo "(nothing readable on the home screen)" > "$out/home-widget-descriptions.txt"
+if playing; then check "The new widget shows Pause while music plays" "grep -q 'content-desc=\"Pause\"' '$out/home-widget-descriptions.txt'"; fi
 before=$(session; grep -m1 -o 'description=[^,]*' "$out/media_session.txt" || true)
 if ui_tap "Next"; then sleep 4; fi
 after=$(session; grep -m1 -o 'description=[^,]*' "$out/media_session.txt" || true)
