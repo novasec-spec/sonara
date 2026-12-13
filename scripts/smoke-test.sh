@@ -9,9 +9,18 @@ pass=0; fail=0
 note() { echo "$*" | tee -a "$log"; }
 check() { if eval "$2"; then pass=$((pass+1)); note "PASS: $1"; else fail=$((fail+1)); note "FAIL: $1"; fi; }
 shot() { adb exec-out screencap -p > "$out/$1.png"; note "screenshot: $1.png"; }
+dump() { # save the screen's UI tree; retries because a dump fails while something is animating
+  local i
+  for i in 1 2 3 4 5; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1 && grep -q '<hierarchy' "$out/ui.xml" && return 0
+    sleep 1
+  done
+  note "UI dump failed"; : > "$out/ui.xml"; return 1
+}
 ui_tap() { # tap the first node whose text or content-desc matches $1
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+  dump
   local xy
   xy=$(python3 - "$out/ui.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -27,7 +36,6 @@ PY
   note "could not find '$1' on screen"; return 1
 }
 session() { adb shell dumpsys media_session > "$out/media_session.txt"; }
-dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1; }
 ui_scroll_tap() { # scroll down until a node matching $1 shows, then tap it
   for _ in 1 2 3 4 5 6 7 8; do
     dump; if grep -qi "$1" "$out/ui.xml"; then ui_tap "$1"; return $?; fi
@@ -155,7 +163,9 @@ adb shell dumpsys appwidget > "$out/appwidget.txt" 2>&1 || true
 check "Both home screen widgets are available" "grep -q 'widget.BarWidget' '$out/appwidget.txt' && grep -q 'widget.SquareWidget' '$out/appwidget.txt'"
 
 # Milestone 3: crossfade, balance and mono, tag editing, SONARA Wrapped
-ui_tap "Close player" ; sleep 2
+sleep 2
+ui_tap "Close player" || adb shell input tap 32 52 ; sleep 2
+dump; cp "$out/ui.xml" "$out/ui-before-settings.xml"
 ui_tap "Settings" ; sleep 3
 ui_scroll_tap "6 s" ; sleep 2 ; shot 13-settings-crossfade
 dump
@@ -164,6 +174,9 @@ ui_tap "Keep albums seamless" ; sleep 1   # turn it off so the test album's song
 ui_scroll_tap "Mono audio" ; sleep 2 ; shot 14-settings-mono
 session
 check "Music keeps playing with mono audio on" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
+# Start a fresh queue so there is always a next song to fade into
+ui_tap "Library" ; sleep 2 ; ui_tap "Songs" ; sleep 2 ; ui_tap "Shuffle" ; sleep 3
+adb logcat -c
 note "waiting up to 90 s for the song to reach its last 6 seconds"
 cf=0
 for _ in $(seq 1 45); do
