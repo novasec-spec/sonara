@@ -421,8 +421,12 @@ fun ArchiveAlbumScreen(id: String, onBack: () -> Unit) {
                 Button(onClick = { app.player.playOnline(tracks, 0, first?.album ?: "Internet Archive") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
                     Ic(Ion.play, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Play")
                 }
-                OutlinedButton(onClick = { tracks.forEach(download) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                    Ic(Ion.download, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Download all")
+                OutlinedButton(
+                    onClick = { tracks.forEach(download) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Ic(Ion.download, null, size = 18.dp); Spacer(Modifier.width(6.dp))
+                    Text("Download all", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

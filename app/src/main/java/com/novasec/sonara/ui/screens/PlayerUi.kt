@@ -198,7 +198,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     }
     val tintTarget = palette?.let { p ->
         val sw = p.vibrantSwatch ?: p.dominantSwatch ?: p.mutedSwatch
-        sw?.let { Color(it.rgb) }
+        sw?.let { readableTint(Color(it.rgb), look.dark) }
     } ?: scheme.primary
     val tint by animateColorAsState(tintTarget, tween(600), label = "tint")
     val accent = if (look.artworkColors && palette != null) lerp(tint, Color.White, if (look.dark) 0.15f else 0f) else scheme.primary
@@ -505,4 +505,16 @@ fun openWeb(context: android.content.Context, url: String) {
     runCatching {
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+}
+
+/**
+ * Keeps a colour taken from artwork readable on the player's background: a near-white cover in the
+ * light theme (or a near-black one in the dark theme) would otherwise make the play button and
+ * seek bar disappear.
+ */
+private fun readableTint(c: Color, dark: Boolean): Color {
+    var out = c
+    if (!dark) repeat(8) { if (out.luminance() > 0.32f) out = lerp(out, Color.Black, 0.18f) }
+    else repeat(8) { if (out.luminance() < 0.12f) out = lerp(out, Color.White, 0.18f) }
+    return out
 }
