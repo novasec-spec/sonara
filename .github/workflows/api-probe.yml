@@ -10,13 +10,11 @@ jobs:
       - name: Audius
         run: |
           UA="SONARA/0.1 (Android music player)"
-          echo "== hosts"; curl -s -m 20 -A "$UA" https://api.audius.co | head -c 600; echo
-          echo "== trending"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1" | head -c 4000; echo
-          echo "== search"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/search?query=lofi&app_name=SONARA&limit=1" | head -c 1500; echo
-          id=$(curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1" | jq -r '.data[0].id')
-          echo "== stream headers for $id"; curl -s -m 20 -A "$UA" -o /dev/null -D - -L -r 0-1000 "https://api.audius.co/v1/tracks/$id/stream?app_name=SONARA" | grep -iE "^(HTTP|location|content-type|content-length)"
-          echo "== genres trending"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1&genre=Electronic&time=week" | jq -c '.data[0] | {id,title,genre,duration,is_streamable,is_downloadable,download,user:.user.name}'
-          echo "== playlists trending"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/playlists/trending?app_name=SONARA&limit=1" | head -c 1200; echo
+          curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1" | jq -c '.data[0] | {id,title,duration,genre,artwork,is_streamable,stream_conditions,is_stream_gated,is_downloadable,download_conditions,is_download_gated,permalink,license, user: (.user|{id,name,handle,profile_picture})}'
+          echo "== genres"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=50&time=week" | jq -c '[.data[].genre] | group_by(.) | map({g:.[0],n:length})'
+          echo "== gated counts"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=50" | jq -c '[.data[] | {s:.is_streamable, g:.is_stream_gated, d:.is_downloadable, dg:.is_download_gated}] | group_by(.) | map({k:.[0],n:length})'
+          echo "== download endpoint"; id=$(curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1&genre=Electronic&time=week" | jq -r '.data[0].id'); curl -s -m 20 -A "$UA" -o /dev/null -D - -L -r 0-100 "https://api.audius.co/v1/tracks/$id/download?app_name=SONARA" | grep -iE "^(HTTP|content-type|content-disposition)"
+          echo "== trending genre param"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=3&genre=Hip-Hop%2FRap" | jq -c '[.data[].genre]'
       - name: Radio Browser
         run: |
           UA="SONARA/0.1"
@@ -28,9 +26,13 @@ jobs:
       - name: Internet Archive
         run: |
           UA="SONARA/0.1"
-          q='collection:(netlabels) AND mediatype:(audio) AND licenseurl:*creativecommons*'
-          echo "== search"; curl -s -m 30 -A "$UA" -G "https://archive.org/advancedsearch.php" --data-urlencode "q=$q" -d "fl[]=identifier" -d "fl[]=title" -d "fl[]=creator" -d "fl[]=licenseurl" -d "fl[]=subject" -d "fl[]=downloads" -d "sort[]=downloads desc" -d rows=2 -d output=json | head -c 2000; echo
-          id=$(curl -s -m 30 -A "$UA" -G "https://archive.org/advancedsearch.php" --data-urlencode "q=$q" -d "fl[]=identifier" -d "sort[]=downloads desc" -d rows=1 -d output=json | jq -r '.response.docs[0].identifier')
-          echo "== metadata $id"; curl -s -m 30 -A "$UA" "https://archive.org/metadata/$id" | jq -c '{server, dir, metadata: (.metadata|{title,creator,licenseurl,date}), files: [.files[] | select(.format|test("MP3|Ogg|JPEG|PNG";"i")) | {name,format,title,track,length,creator,album}][0:6]}'
-          echo "== download headers"; f=$(curl -s -m 30 -A "$UA" "https://archive.org/metadata/$id" | jq -r '[.files[] | select(.format=="VBR MP3")][0].name'); curl -s -m 30 -A "$UA" -o /dev/null -D - -L -r 0-100 "https://archive.org/download/$id/$(jq -rn --arg f "$f" '$f|@uri')" | grep -iE "^(HTTP|location|content-type)"
-          echo "== scrape api"; curl -s -m 30 -A "$UA" -G "https://archive.org/services/search/v1/scrape" --data-urlencode "q=$q" -d "fields=identifier,title" -d count=100 | head -c 400; echo
+          for q in 'collection:netlabels AND mediatype:audio' 'collection:(netlabels) AND licenseurl:(*creativecommons*)' 'subject:jazz AND collection:netlabels'; do
+            echo "== search: $q"
+            curl -s -m 40 -A "$UA" -o /tmp/r.json -w "%{http_code} %{time_total}\n" -G "https://archive.org/advancedsearch.php" --data-urlencode "q=$q" --data-urlencode "fl[]=identifier" --data-urlencode "fl[]=title" --data-urlencode "fl[]=creator" --data-urlencode "fl[]=licenseurl" --data-urlencode "sort[]=downloads desc" -d rows=2 -d output=json
+            head -c 900 /tmp/r.json; echo
+          done
+          id=$(curl -s -m 40 -A "$UA" -G "https://archive.org/advancedsearch.php" --data-urlencode "q=collection:netlabels AND mediatype:audio" --data-urlencode "fl[]=identifier" --data-urlencode "sort[]=downloads desc" -d rows=1 -d output=json | jq -r '.response.docs[0].identifier')
+          echo "== metadata $id"; curl -s -m 40 -A "$UA" "https://archive.org/metadata/$id" | jq -c '{server, dir, metadata: (.metadata|{title,creator,licenseurl,date,subject}), files: [.files[] | {name,format,title,track,length,creator,album,source}][0:12]}'
+          f=$(curl -s -m 40 -A "$UA" "https://archive.org/metadata/$id" | jq -r '[.files[] | select(.format=="VBR MP3")][0].name')
+          echo "== download headers $f"; curl -s -m 40 -A "$UA" -o /dev/null -D - -L -r 0-100 "https://archive.org/download/$id/$(jq -rn --arg f "$f" '$f|@uri')" | grep -iE "^(HTTP|location|content-type)"
+          echo "== thumb"; curl -s -m 40 -A "$UA" -o /dev/null -D - -L "https://archive.org/services/img/$id" | grep -iE "^(HTTP|content-type)"
