@@ -172,6 +172,7 @@ class PlaybackService : MediaSessionService() {
         commitListen()
         crossfader.release()
         detachEffects()
+        SonaraWidgets.markStopped()
         runCatching { SonaraWidgets.update(this, SonaraWidgets.load(this)) } // show paused
         val p = player
         if (p.mediaItemCount > 0) {

@@ -57,7 +57,14 @@ object SonaraWidgets {
     /** Every widget, for the Widgets screen and "are any on the home screen". */
     val ALL: List<Class<out AppWidgetProvider>> = PLAYER.map { it.first } + listOf(RecentWidget::class.java, FavoritesWidget::class.java)
 
+    /**
+     * Whether music is playing right now, kept in memory only: if the app's process has gone, nothing is playing,
+     * so a widget that's placed or redrawn then shows Play, and one placed while music plays shows Pause.
+     */
+    @Volatile private var livePlaying = false
+
     fun save(context: Context, info: WidgetInfo) {
+        livePlaying = info.playing
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong("id", info.songId)
             .putString("title", info.title)
@@ -74,12 +81,15 @@ object SonaraWidgets {
             songId = p.getLong("id", -1L),
             title = p.getString("title", null),
             artist = p.getString("artist", null),
-            playing = false,
+            playing = livePlaying,
             hasQueue = p.getBoolean("queue", false),
             positionMs = p.getLong("pos", 0L),
             durationMs = p.getLong("dur", 0L),
         )
     }
+
+    /** Called when the player service shuts down. */
+    fun markStopped() { livePlaying = false }
 
     fun setArt(songId: Long, bitmap: Bitmap?) { art = songId to bitmap }
     fun setLargeArt(songId: Long, bitmap: Bitmap?) { artLarge = songId to bitmap }
