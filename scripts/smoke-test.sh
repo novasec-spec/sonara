@@ -14,7 +14,24 @@ dump() { # save the screen's UI tree; retries because a dump fails while somethi
   for i in 1 2 3 4 5; do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-    adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1 && grep -q '<hierarchy' "$out/ui.xml" && return 0
+    if adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1 && grep -q '<hierarchy' "$out/ui.xml"; then
+      # The emulator sometimes shows "<app> isn't responding" for its own launcher; press Wait and look again.
+      if grep -q "isn.*t responding" "$out/ui.xml"; then
+        local w
+        w=$(python3 - "$out/ui.xml" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if (n.get("text") or "") == "Wait":
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY2
+)
+        note "closing a system 'isn't responding' dialog"
+        if [ -n "$w" ]; then adb shell input tap $w; else adb shell input keyevent KEYCODE_BACK; fi
+        sleep 2; continue
+      fi
+      return 0
+    fi
     sleep 1
   done
   note "UI dump failed"; : > "$out/ui.xml"; return 1
@@ -176,7 +193,6 @@ session
 check "Music keeps playing with mono audio on" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
 # Start a fresh queue so there is always a next song to fade into
 ui_tap "Library" ; sleep 2 ; ui_tap "Songs" ; sleep 2 ; ui_tap "Shuffle" ; sleep 3
-adb logcat -c
 note "waiting up to 90 s for the song to reach its last 6 seconds"
 cf=0
 for _ in $(seq 1 45); do
