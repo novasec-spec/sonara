@@ -2,13 +2,13 @@
 
 *Your music. Your world. Your sound.*
 
-SONARA is an Android music player for the songs saved on your phone. It is built offline first: no account and no tracking. Nothing leaves the device unless you turn on online lyrics lookups, which send only a song's title, artist, album and length to LRCLIB.
+SONARA is an Android music player for the songs saved on your phone. It is built offline first: no account and no tracking. Nothing leaves the device unless you turn something online on yourself: Discover (off by default) sends your searches and the stream or download requests to the service you are browsing, and online lyrics lookups send only a song's title, artist, album and length to LRCLIB.
 
 ## Get the app
 
 Every push to `main` builds a signed APK and publishes it to the **latest** pre-release of this repository. Download `sonara-<version>-build<N>.apk` from there and install it. Emulator screenshots from the automated smoke test are attached to the same release.
 
-## What works today (milestones 1 to 3)
+## What works today (milestones 1 to 4)
 
 - **Library**: scans the phone's audio through Android's MediaStore (MP3, FLAC, WAV, AAC, M4A, OGG, OPUS and anything else Android can decode), with songs, albums, artists (featured artists split out), folders and genres. Sort by title, artist, album, length or date added. Rescans by itself when files change, skips short clips (adjustable), can hide folders, finds duplicates and albums without covers.
 - **Player** (Media3 / ExoPlayer): queue with play next, add to queue, remove, drag to reorder and clear; shuffle that keeps "play next" honest and avoids the same artist twice in a row; repeat off / all / one; speed 0.5x to 2x; skip silence; sleep timer with presets, custom time, "end of song" and a fade-out; resumes the last queue and position.
@@ -24,11 +24,16 @@ Every push to `main` builds a signed APK and publishes it to the **latest** pre-
 - **Crossfade and balance** (milestone 3): crossfade from 2 to 12 seconds with an equal-power curve, kept off between songs of the same album played in order unless you turn that off; left-right balance and mono audio. Settings > Playback.
 - **Tag editing** (milestone 3): change title, artist, album, album artist, genre, year and track number on one song or several at once, written into the file itself (MP3, FLAC, Ogg, Opus, M4A, WAV and more) after Android asks your permission. Each file is edited as a copy first and only copied back when the edit worked. Long-press a song and pick "Edit tags".
 - **SONARA Wrapped** (milestone 3): your year in story cards, built on the phone from SONARA's own play history: minutes, top songs, artists, albums and genres, your biggest month and busiest day, longest streak and the time of day you listen most. Share it as a picture. Open it from Stats.
+- **Discover** (milestone 4, off until you turn it on in the Discover tab or Settings > Online): three legitimate, free sources, used through their public APIs.
+  - *Stream*: trending tracks this week by genre, and search, from [Audius](https://audius.co). Tracks that an artist has gated or made unstreamable are left out instead of shown as playable. Where the artist allows downloads, a download button saves the file.
+  - *Free downloads*: the most downloaded netlabel albums on the [Internet Archive](https://archive.org), Creative Commons licensed only, with the licence shown on every album and track. Play an album or download a track or the whole album.
+  - *Radio*: live stations from [Radio Browser](https://www.radio-browser.info): most played, near you (your phone's region), by tag and by name. HLS and plain streams both play; live streams show LIVE instead of a seek bar.
+  - Downloads go through Android's download manager into `Music/SONARA` and then show up in your library like any other song. Now Playing always says where a stream comes from and links to its page. Nothing is ever pulled from a source that hasn't offered it, and DRM is never touched.
 - **Personalisation**: system / light / dark / AMOLED themes, 8 accent colours, artwork colours, compact lists, reduced motion.
 
 ## Planned next
 
-Online discovery and downloads through legitimate, authorised APIs only, an in-app automation screen and more widget sizes. See [docs/PROGRESS.md](docs/PROGRESS.md).
+An in-app automation screen, more widget sizes and more online sources where a legitimate API exists. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Tech
 

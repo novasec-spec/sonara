@@ -103,5 +103,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls smoke/out || true
-          if ls smoke/out/*.png >/dev/null 2>&1; then gh release upload latest smoke/out/*.png smoke/out/smoke-log.txt smoke/out/media-session-paused.txt --clobber; fi
+          if ls smoke/out/*.png >/dev/null 2>&1; then gh release upload latest smoke/out/*.png smoke/out/*.txt --clobber; fi
           cat smoke/out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true

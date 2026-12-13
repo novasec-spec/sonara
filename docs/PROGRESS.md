@@ -38,8 +38,17 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | Tag editing for one or many songs | done | rules unit tested; edits checked on MP3, Ogg, FLAC and M4A copies; emulator test renames a song through Android's permission prompt |
 | SONARA Wrapped with a share picture | done | year summary unit tested; emulator test opens it. Sharing the picture still needs a phone check |
 
+## Milestone 4: online discovery
+| Area | Status | Notes |
+|---|---|---|
+| Discover switch, off by default | done | every online call checks it first; emulator test confirms the tab stays off until turned on |
+| Audius trending, genres, search and streaming | done | parser unit tested (gated and unstreamable tracks skipped); emulator test loads trending and streams a track |
+| Internet Archive Creative Commons albums, streaming and downloads | done | parser unit tested (CC only, best format picked); emulator test opens an album, downloads a track and streams one |
+| Radio Browser stations, live playback | done | parser unit tested (broken stations skipped); emulator test plays a live station |
+| Downloads into Music/SONARA and the library | done | emulator test checks the file lands and Android's media store lists it |
+
 ## Later milestones
-- Online discovery and downloads only through legitimate, authorised APIs
+- In-app automation screen, more widget sizes, more online sources where a legitimate API exists
 
 ## Known gaps
 - Not yet tested on a physical phone.
