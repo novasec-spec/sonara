@@ -409,6 +409,13 @@ adb shell dumpsys alarm > "$out/alarm.txt" 2>&1 || true
 check "Android holds SONARA's wake-up alarm" "grep -q 'com.novasec.sonara' '$out/alarm.txt' && grep -q 'automation.PLAY\\|ScheduledPlayReceiver' '$out/alarm.txt'"
 
 # Stop after this song: the current 75-second song should end and playback should pause
+# Make sure one of the short test songs is playing (a long downloaded song would outlast the wait)
+for _ in 1 2 3 4 5 6 7 8; do
+  session
+  grep -m1 -o 'description=[^,]*' "$out/media_session.txt" | grep -Eq 'Sunrise Tone|Midday Hum|Edited Hum|Night Drive|Low Tide|Short Clip' && break
+  adb shell input keyevent KEYCODE_MEDIA_NEXT ; sleep 3
+done
+note "song before stop after this song: $(grep -m1 -o 'description=[^,]*' "$out/media_session.txt")"
 ui_scroll_tap "Stop after this song" ; sleep 1 ; shot 33-stop-after-song
 adb shell input keyevent KEYCODE_HOME ; sleep 1
 note "waiting up to 90 s for the song to end"
@@ -435,7 +442,8 @@ check "Scheduled playback fires at the set time" "[ $fired = 1 ]"
 sleep 4
 check "Music is playing after the wake-up time" "playing"
 shot 34-after-wake-up
-route settings/automation ; dump
+route settings/automation
+for _ in 1 2 3; do adb shell input swipe 160 150 160 450 300; done ; sleep 1 ; dump ; shot 34b-automation-after
 check "A one-off wake-up turns itself off afterwards" "grep -q 'Start music at a set time' '$out/ui.xml'"
 
 # Widgets: all seven are offered, previews draw, and one can be put on the home screen
