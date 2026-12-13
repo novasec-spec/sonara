@@ -10,7 +10,7 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | Duplicates, missing artwork tools | built | duplicate detection unit tested; delete uses Android's own confirmation (Android 11+) |
 | Player: queue, play next, shuffle, repeat, speed, skip silence | built | shuffle spread unit tested |
 | Sleep timer with fade, stop after current | built | |
-| Background playback, notification, lock screen, media keys | built | checked by the emulator smoke test |
+| Background playback, notification, lock screen, media keys | done | emulator smoke test (Android 14) passes: plays, notification shows, Next and Pause keys work |
 | Audio focus, unplug pause, Bluetooth buttons | built | handled by Media3; needs a real-phone check |
 | Quick Settings tile | built | |
 | Now Playing, mini player, queue sheet | built | |
@@ -28,4 +28,5 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 
 ## Known gaps
 - Not yet tested on a physical phone.
+- Build 5 (2026-12-13): 10 of 10 emulator smoke checks pass: install, launch, library scan, playback via the media session, notification, Next and Pause keys, Now Playing and queue open, no crash.
 - The development sandbox cannot reach Google's Maven, so every build runs on GitHub Actions.
