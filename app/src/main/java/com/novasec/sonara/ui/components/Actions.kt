@@ -240,7 +240,7 @@ private fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
         "Size" to Format.size(song.sizeBytes),
         "Added" to df.format(Date(song.dateAddedSec * 1000)),
         "Plays" to (st?.plays ?: 0).toString(),
-        st?.let { "Last played" to df.format(Date(it.last)) },
+        st?.let { "Last played" to df.format(Date(it.lastAt)) },
         "File" to song.path,
     )
     AlertDialog(

@@ -51,8 +51,8 @@ data class PlaylistSong(
 @Entity(tableName = "search_history")
 data class SearchQuery(@PrimaryKey val query: String, val at: Long)
 
-data class SongPlayStat(val songId: Long, val plays: Int, val ms: Long, val last: Long)
-data class RecentPlay(val songId: Long, val last: Long)
+data class SongPlayStat(val songId: Long, val plays: Int, val ms: Long, val lastAt: Long)
+data class RecentPlay(val songId: Long, val lastAt: Long)
 data class NamePlayStat(val name: String, val plays: Int, val ms: Long)
 data class AlbumPlayStat(val albumId: Long, val album: String, val artist: String, val plays: Int, val ms: Long)
 data class ListenSlice(val startedAt: Long, val listenedMs: Long)
@@ -63,29 +63,29 @@ interface StatsDao {
     @Insert
     suspend fun insert(e: PlayEvent)
 
-    @Query("SELECT songId, COUNT(*) AS plays, SUM(listenedMs) AS ms, MAX(startedAt) AS last FROM play_events WHERE counted = 1 AND startedAt >= :from GROUP BY songId ORDER BY plays DESC, ms DESC LIMIT :limit")
-    fun topSongs(from: Long, limit: Int): Flow<List<SongPlayStat>>
+    @Query("SELECT songId, COUNT(*) AS plays, SUM(listenedMs) AS ms, MAX(startedAt) AS lastAt FROM play_events WHERE counted = 1 AND startedAt >= :since GROUP BY songId ORDER BY plays DESC, ms DESC LIMIT :limit")
+    fun topSongs(since: Long, limit: Int): Flow<List<SongPlayStat>>
 
-    @Query("SELECT songId, COUNT(*) AS plays, SUM(listenedMs) AS ms, MAX(startedAt) AS last FROM play_events WHERE counted = 1 GROUP BY songId")
+    @Query("SELECT songId, COUNT(*) AS plays, SUM(listenedMs) AS ms, MAX(startedAt) AS lastAt FROM play_events WHERE counted = 1 GROUP BY songId")
     fun allSongStats(): Flow<List<SongPlayStat>>
 
-    @Query("SELECT songId, MAX(startedAt) AS last FROM play_events GROUP BY songId ORDER BY last DESC LIMIT :limit")
+    @Query("SELECT songId, MAX(startedAt) AS lastAt FROM play_events GROUP BY songId ORDER BY lastAt DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<RecentPlay>>
 
-    @Query("SELECT artist AS name, COUNT(*) AS plays, SUM(listenedMs) AS ms FROM play_events WHERE counted = 1 AND startedAt >= :from GROUP BY artist ORDER BY plays DESC LIMIT :limit")
-    fun topArtists(from: Long, limit: Int): Flow<List<NamePlayStat>>
+    @Query("SELECT artist AS name, COUNT(*) AS plays, SUM(listenedMs) AS ms FROM play_events WHERE counted = 1 AND startedAt >= :since GROUP BY artist ORDER BY plays DESC LIMIT :limit")
+    fun topArtists(since: Long, limit: Int): Flow<List<NamePlayStat>>
 
-    @Query("SELECT genre AS name, COUNT(*) AS plays, SUM(listenedMs) AS ms FROM play_events WHERE counted = 1 AND startedAt >= :from AND genre IS NOT NULL AND genre != '' GROUP BY genre ORDER BY plays DESC LIMIT :limit")
-    fun topGenres(from: Long, limit: Int): Flow<List<NamePlayStat>>
+    @Query("SELECT genre AS name, COUNT(*) AS plays, SUM(listenedMs) AS ms FROM play_events WHERE counted = 1 AND startedAt >= :since AND genre IS NOT NULL AND genre != '' GROUP BY genre ORDER BY plays DESC LIMIT :limit")
+    fun topGenres(since: Long, limit: Int): Flow<List<NamePlayStat>>
 
-    @Query("SELECT albumId, album, artist, COUNT(*) AS plays, SUM(listenedMs) AS ms FROM play_events WHERE counted = 1 AND startedAt >= :from GROUP BY albumId ORDER BY plays DESC LIMIT :limit")
-    fun topAlbums(from: Long, limit: Int): Flow<List<AlbumPlayStat>>
+    @Query("SELECT albumId, album, artist, COUNT(*) AS plays, SUM(listenedMs) AS ms FROM play_events WHERE counted = 1 AND startedAt >= :since GROUP BY albumId ORDER BY plays DESC LIMIT :limit")
+    fun topAlbums(since: Long, limit: Int): Flow<List<AlbumPlayStat>>
 
-    @Query("SELECT startedAt, listenedMs FROM play_events WHERE startedAt >= :from ORDER BY startedAt")
-    fun slices(from: Long): Flow<List<ListenSlice>>
+    @Query("SELECT startedAt, listenedMs FROM play_events WHERE startedAt >= :since ORDER BY startedAt")
+    fun slices(since: Long): Flow<List<ListenSlice>>
 
-    @Query("SELECT COUNT(*) FROM play_events WHERE counted = 1 AND startedAt >= :from")
-    fun playCount(from: Long): Flow<Int>
+    @Query("SELECT COUNT(*) FROM play_events WHERE counted = 1 AND startedAt >= :since")
+    fun playCount(since: Long): Flow<Int>
 
     @Query("SELECT * FROM play_events ORDER BY startedAt DESC LIMIT :limit")
     fun history(limit: Int): Flow<List<PlayEvent>>
@@ -111,7 +111,7 @@ interface FavoriteDao {
 
 @Dao
 interface PlaylistDao {
-    @Query("SELECT p.id, p.name, p.description, p.updatedAt, (SELECT COUNT(*) FROM playlist_songs s WHERE s.playlistId = p.id) AS count, (SELECT s.songId FROM playlist_songs s WHERE s.playlistId = p.id ORDER BY s.position LIMIT 1) AS firstSongId FROM playlists p ORDER BY p.updatedAt DESC")
+    @Query("SELECT p.id, p.name, p.description, p.updatedAt, (SELECT COUNT(*) FROM playlist_songs s WHERE s.playlistId = p.id) AS `count`, (SELECT s.songId FROM playlist_songs s WHERE s.playlistId = p.id ORDER BY s.position LIMIT 1) AS firstSongId FROM playlists p ORDER BY p.updatedAt DESC")
     fun playlists(): Flow<List<PlaylistWithCount>>
 
     @Query("SELECT * FROM playlists WHERE id = :id")

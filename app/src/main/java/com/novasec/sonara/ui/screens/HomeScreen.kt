@@ -87,7 +87,7 @@ fun HomeScreen() {
     val albumsForYou = remember(lib, daySeed) { lib.albums.shuffled(Random(daySeed)).take(10) }
     val rediscover = remember(stats, lib) {
         val cutoff = System.currentTimeMillis() - 21L * 24 * 3600 * 1000
-        stats.values.filter { it.plays >= 3 && it.last < cutoff }.sortedByDescending { it.plays }.mapNotNull { lib.song(it.songId) }.take(15)
+        stats.values.filter { it.plays >= 3 && it.lastAt < cutoff }.sortedByDescending { it.plays }.mapNotNull { lib.song(it.songId) }.take(15)
     }
     val dailyMix = remember(lib, stats, favIds, daySeed) { buildDailyMix(lib.songs, stats.keys, favIds.toSet(), daySeed) }
     val todayMs = remember(slices) { slices.filter { StatsLogic.day(it.startedAt, zone) == today }.sumOf { it.listenedMs } }
