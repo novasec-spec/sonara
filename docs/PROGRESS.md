@@ -50,12 +50,12 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 ## Milestone 5: automation, more widgets, album editing
 | Area | Status | Notes |
 |---|---|---|
-| Wake-up music at a set time (days, once, source, gentle start) | M5_SCHEDULE | next-time maths unit tested, including daylight saving changes |
-| Stop after this song / after the queue | M5_STOP | stop rule unit tested |
+| Wake-up music at a set time (days, once, source, gentle start) | done | next-time maths unit tested, including daylight saving changes; emulator test sets a one-off time by typing the hour, moves the clock to a minute before, and checks the alarm fires on the minute, music starts with SONARA in the background, and the one-off switch turns itself off | next-time maths unit tested, including daylight saving changes |
+| Stop after this song / after the queue | done | stop rule unit tested; emulator test turns on "Stop after this song" and checks playback pauses when the song ends. "After the queue" is not run in the emulator | stop rule unit tested |
 | Pause when headphones disconnect, play when they connect | built | headphone detection unit tested; connecting real headphones needs a phone |
-| App shortcuts and home screen shortcut buttons | M5_SHORTCUT | |
-| Five new widgets (large artwork, compact, minimal, recently played, favourites) | M5_WIDGETS | |
-| Album editing with cover pictures | M5_ALBUM | cover writing checked locally on MP3, Ogg, FLAC and M4A copies |
+| App shortcuts and home screen shortcut buttons | done | emulator test starts "Shuffle all" through its shortcut action and checks Android lists all four shortcuts. Shortcuts only exist in the release build (not the .debug one) | |
+| Five new widgets (large artwork, compact, minimal, recently played, favourites) | done | emulator test checks Android lists all seven, places the large artwork widget on the home screen, presses its Next button and sees the song change, and that a new widget shows Pause while music plays (seen in the screenshot; the automated read of that button is still unreliable). The other new widgets are listed but not placed in the test | |
+| Album editing with cover pictures | done | cover writing checked locally on MP3, Ogg, FLAC and M4A copies; emulator test renames an album and gives it a cover from the photo picker in one save, then checks Android's media store has the new name and the FLAC file now holds a picture | cover writing checked locally on MP3, Ogg, FLAC and M4A copies |
 
 ## Later milestones
 - More online sources where a legitimate API exists
@@ -66,5 +66,7 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 - Build 8 (2026-12-13): 16 of 16 emulator smoke checks pass, adding lyrics from inside the song file, the equalizer turning on with Rock while music keeps playing, the band sliders, and both widgets registered with Android.
 - Build 14 (2026-12-13): 26 of 26 emulator smoke checks pass, adding picking a 6-second crossfade, balance and mono settings, a real crossfade between two songs (start and finish logged) with playback carrying on, renaming a song through Android's permission prompt (the new title shows in SONARA and in Android's media store), and SONARA Wrapped opening with this year's listening.
 - Build 18 (2026-12-13): 38 of 38 emulator smoke checks pass, adding Discover staying off until turned on, Audius trending loading and a track streaming, Now Playing naming the source, Creative Commons albums loading with their licences, an archive album opening, a track downloading into Music/SONARA and showing in Android's media store, an archive track streaming, radio stations loading, and a live station playing with LIVE in place of the seek bar. These checks need the internet, so a service being down would fail them.
-- Not yet checked anywhere: hearing the balance or the crossfade by ear, sharing the Wrapped picture, pressing widget buttons, LRCLIB lookups, Discover search, "Download all" on a whole album, an Audius download, and radio on mobile data.
+- Build 26 (2026-12-13): 56 of 57 emulator smoke checks pass, adding the Shuffle all shortcut, the wake-up alarm firing on time, stop after this song, all seven widgets listed, the large widget placed on the home screen with a working Next button, and an album renamed with a new cover. The one miss is the test failing to read the home screen's button labels; its screenshot shows the widget correctly showing Pause.
+- Builds 19 to 26 (2026-12-13): milestone 5. The new emulator checks found two real bugs that are now fixed: the large artwork widget showed "Can't load widget" on the home screen (a spacer the launcher can't draw), and a widget placed while music played showed Play instead of Pause.
+- Not yet checked anywhere: Play when headphones or Bluetooth connect (the emulator has no headphones), the recently played and favourites widgets on a real home screen, scheduled playback across a real reboot, hearing the balance or the crossfade by ear, sharing the Wrapped picture, pressing widget buttons, LRCLIB lookups, Discover search, "Download all" on a whole album, an Audius download, and radio on mobile data.
 - The development sandbox cannot reach Google's Maven, so every build runs on GitHub Actions.
