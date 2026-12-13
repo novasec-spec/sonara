@@ -1,6 +1,10 @@
 package com.novasec.sonara
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.content.Context
 import com.novasec.sonara.data.LibraryRepository
 import com.novasec.sonara.data.SettingsRepository
@@ -11,6 +15,7 @@ import com.novasec.sonara.ui.components.ArtworkLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SonaraApp : Application() {
     lateinit var container: AppContainer
@@ -30,6 +35,17 @@ class AppContainer(context: Context) {
     val userData = UserDataRepository(db, scope)
     val artwork = ArtworkLoader(context)
     val player = PlayerConnection(context, library, scope)
+
+    init {
+        // Load the library at start when access is already granted; otherwise the permission
+        // screen starts the first scan once the user allows it.
+        if (hasAudioPermission(context)) scope.launch { library.ensureLoaded() }
+    }
+}
+
+fun hasAudioPermission(context: Context): Boolean {
+    val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    return ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
 }
 
 val Context.container: AppContainer get() = (applicationContext as SonaraApp).container

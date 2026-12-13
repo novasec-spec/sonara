@@ -62,11 +62,13 @@ class LibraryRepository(
     }
 
     suspend fun ensureLoaded(): Library {
-        if (!_library.value.loaded) refresh()
+        if (!_library.value.loaded) mutex.withLock { if (!_library.value.loaded) scan() }
         return _library.value
     }
 
-    suspend fun refresh() = mutex.withLock {
+    suspend fun refresh() = mutex.withLock { scan() }
+
+    private suspend fun scan() {
         _library.value = _library.value.copy(scanning = true)
         val s = settings.current()
         val lib = withContext(Dispatchers.IO) {

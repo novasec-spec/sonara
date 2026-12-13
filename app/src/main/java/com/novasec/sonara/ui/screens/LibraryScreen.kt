@@ -100,7 +100,7 @@ fun LibraryScreen() {
                 Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(t) })
             }
         }
-        HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 0) { page ->
+        HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 0, verticalAlignment = Alignment.Top) { page ->
             when (page) {
                 0 -> SongsTab()
                 1 -> AlbumsTab()
