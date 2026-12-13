@@ -89,7 +89,8 @@ class Crossfader(
             nextDurationMs = nextSong?.durationMs ?: 0L,
             hasNext = next != null,
             repeatOne = main.repeatMode == Player.REPEAT_MODE_ONE,
-            stopAfterCurrent = main.pauseAtEndOfMediaItems,
+            stopAfterCurrent = main.pauseAtEndOfMediaItems ||
+                (PlayerExtras.stopAfterQueue.value && main.currentMediaItemIndex == main.mediaItemCount - 1),
             sameAlbumInOrder = sameAlbumInOrder,
             skipAlbums = s.crossfadeSkipAlbums,
         )

@@ -163,11 +163,18 @@ fun AlbumScreen(id: Long, onBack: () -> Unit) {
     val app = LocalContext.current.container
     val actions = LocalActions.current
     val lib by app.library.library.collectAsStateWithLifecycle()
-    val album = remember(lib, id) { lib.albums.firstOrNull { it.id == id } }
+    // Renaming an album gives it a new id, so remember one of its songs to find it again.
+    var anchorSong by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(-1L) }
+    val album = remember(lib, id, anchorSong) {
+        lib.albums.firstOrNull { it.id == id }
+            ?: anchorSong.takeIf { it >= 0 }?.let { sid -> lib.albums.firstOrNull { a -> a.songs.any { it.id == sid } } }
+    }
+    androidx.compose.runtime.LaunchedEffect(album) { album?.songs?.firstOrNull()?.let { anchorSong = it.id } }
     if (album == null) { Missing(onBack); return }
     val sub = listOfNotNull(album.artist, album.year.takeIf { it > 0 }?.toString(), Format.songs(album.songs.size)).joinToString(" · ")
     SongListPage(album.title, sub, album.songs, album.title, onBack, numbered = true, menu = {
         IconButton(onClick = { actions.addToPlaylist(album.songs) }) { Ic(Ion.addCircle, "Add album to playlist") }
+        IconButton(onClick = { actions.open(Routes.albumTags(album.id)) }) { Ic(Ion.pencil, "Edit album") }
         IconButton(onClick = { actions.open(Routes.artist(album.artist)) }) { Ic(Ion.person, "Go to artist") }
     })
 }

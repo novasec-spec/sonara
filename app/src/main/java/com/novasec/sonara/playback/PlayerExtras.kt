@@ -13,6 +13,12 @@ object PlayerExtras {
     /** Pause when the current song ends (also used by the "end of song" sleep timer). */
     val stopAfterCurrent = MutableStateFlow(false)
 
+    /** Pause when the last song in the queue ends. */
+    val stopAfterQueue = MutableStateFlow(false)
+
+    /** Elapsed-realtime (ms) when a gentle start began; the service raises the volume over 30 s. */
+    val fadeInFrom = MutableStateFlow<Long?>(null)
+
     /** SONARA's own shuffle: the queue is reordered physically so "Play next" stays truthful. */
     val shuffle = MutableStateFlow(false)
 

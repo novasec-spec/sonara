@@ -129,6 +129,8 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         item { Toggle(Ion.redo, "Resume where you left off", "Restore the queue and position when SONARA opens", s.resumeLastSession) { v -> set { it.copy(resumeLastSession = v) } } }
         item { Toggle(Ion.volume, "Skip silence", "Jump over silent parts of tracks", s.skipSilence) { v -> set { it.copy(skipSilence = v) } } }
         item { Toggle(Ion.moon, "Fade out on sleep timer", "Lower the volume over the last 30 seconds", s.sleepFadeOut) { v -> set { it.copy(sleepFadeOut = v) } } }
+        item { Line(Ion.flash, "Automation", "Wake up to music, stop after the queue, headphones and Bluetooth, shortcuts") { actions.open(Routes.AUTOMATION) } }
+        item { Line(Ion.apps, "Widgets", "Add SONARA widgets to your home screen") { actions.open(Routes.WIDGETS) } }
         item { Line(Ion.timer, "Sleep timer", "Stop playback after a set time") { actions.sleepOpen = true } }
         item { Line(Ion.speed, "Playback speed", "Change the speed for the current queue") { actions.speedOpen = true } }
 
@@ -280,13 +282,13 @@ private fun BalanceSlider(value: Float, onChange: (Float) -> Unit) {
 }
 
 @Composable
-private fun Group(title: String) {
+internal fun Group(title: String) {
     Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 6.dp))
 }
 
 @Composable
-private fun Toggle(icon: Int, title: String, subtitle: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+internal fun Toggle(icon: Int, title: String, subtitle: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!value) }.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +305,7 @@ private fun Toggle(icon: Int, title: String, subtitle: String, value: Boolean, e
 }
 
 @Composable
-private fun Line(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+internal fun Line(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Ic(icon, null, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(18.dp))
@@ -400,7 +402,7 @@ fun MissingArtworkScreen(onBack: () -> Unit) {
         item {
             ScreenTitle("Missing artwork", Modifier.statusBarsPadding(), onBack = onBack)
             Text(
-                if (checked < lib.albums.size) "Checking $checked of ${lib.albums.size} albums..." else "${missing.size} of ${lib.albums.size} albums have no cover in their files.",
+                if (checked < lib.albums.size) "Checking $checked of ${lib.albums.size} albums..." else "${missing.size} of ${lib.albums.size} albums have no cover in their files. Tap one to add a cover.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
             )
         }
@@ -408,7 +410,7 @@ fun MissingArtworkScreen(onBack: () -> Unit) {
         items(missing, key = { it.id }) { a ->
             ListLine(a.title, "${a.artist} · ${Format.songs(a.songs.size)}",
                 art = { Artwork(a.cover, Modifier.size(46.dp), shape = RoundedCornerShape(10.dp)) },
-                onClick = { actions.open(Routes.album(a.id)) })
+                onClick = { actions.open(Routes.albumTags(a.id)) })
         }
     }
 }

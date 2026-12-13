@@ -70,6 +70,8 @@ import com.novasec.sonara.ui.components.LocalActions
 import com.novasec.sonara.ui.components.Routes
 import com.novasec.sonara.ui.components.UiActions
 import com.novasec.sonara.ui.screens.AlbumScreen
+import com.novasec.sonara.ui.screens.AutomationScreen
+import com.novasec.sonara.ui.screens.WidgetsScreen
 import com.novasec.sonara.ui.screens.ArtistScreen
 import com.novasec.sonara.ui.screens.ArchiveAlbumScreen
 import com.novasec.sonara.ui.screens.DiscoverScreen
@@ -146,6 +148,12 @@ private fun MainShell(actions: UiActions) {
         } else nav.navigate(route) { launchSingleTop = true }
     }
 
+    LaunchedEffect(actions.pendingRoute) {
+        val r = actions.pendingRoute ?: return@LaunchedEffect
+        actions.pendingRoute = null
+        actions.playerExpanded = false
+        runCatching { actions.navigator(r) }
+    }
     LaunchedEffect(actions.message) {
         val m = actions.message ?: return@LaunchedEffect
         actions.message = null
@@ -201,6 +209,17 @@ private fun MainShell(actions: UiActions) {
                 composable(Routes.MISSING_ART) { MissingArtworkScreen(back) }
                 composable(Routes.EQUALIZER) { EqualizerScreen(back) }
                 composable(Routes.WRAPPED) { WrappedScreen(back) }
+                composable(Routes.AUTOMATION) { AutomationScreen(back) }
+                composable(Routes.WIDGETS) { WidgetsScreen(back) }
+                composable("tags/album/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                    val albumId = e.arguments?.getLong("id") ?: 0L
+                    val lib by app.library.library.collectAsStateWithLifecycle()
+                    // The song list is fixed when the screen opens: saving a new album name changes the album's id.
+                    val ids = androidx.compose.runtime.saveable.rememberSaveable(albumId) {
+                        lib.albums.firstOrNull { it.id == albumId }?.songs?.map { it.id }.orEmpty().joinToString(",")
+                    }
+                    TagEditorScreen(ids.split(',').mapNotNull { it.toLongOrNull() }, back, albumMode = true)
+                }
                 composable("tags/{ids}") { e ->
                     val ids = e.arguments?.getString("ids").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
                     TagEditorScreen(ids, back)

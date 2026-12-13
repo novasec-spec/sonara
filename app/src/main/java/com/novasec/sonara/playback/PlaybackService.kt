@@ -60,6 +60,8 @@ class PlaybackService : MediaSessionService() {
     private lateinit var renderers: SonaraRenderersFactory
     private lateinit var crossfader: Crossfader
     private var sleepGain = 1f
+    private var fadeGain = 1f
+    private var devices: HeadphoneWatcher? = null
 
     // Listening-time tracking for the current item
     private var trackedItem: MediaItem? = null
@@ -100,7 +102,7 @@ class PlaybackService : MediaSessionService() {
             renderers = renderers,
             settings = { app.settings.settings.value },
             songOf = { item -> item?.mediaId?.toLongOrNull()?.let { app.library.library.value.song(it) } },
-            sleepGain = { sleepGain },
+            sleepGain = { sleepGain * fadeGain },
         )
         crossfader.start()
 
@@ -130,9 +132,14 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             app.settings.settings.map { it.skipSilence }.distinctUntilChanged().collect { player.skipSilenceEnabled = it }
         }
+        scope.launch { PlayerExtras.stopAfterCurrent.collect { updatePauseAtEnd() } }
+        scope.launch { PlayerExtras.stopAfterQueue.collect { updatePauseAtEnd() } }
         scope.launch {
-            PlayerExtras.stopAfterCurrent.collect { player.pauseAtEndOfMediaItems = it }
+            app.settings.settings.map { it.pauseOnDisconnect }.distinctUntilChanged()
+                .collect { player.setHandleAudioBecomingNoisy(it) }
         }
+        scope.launch { runFadeIn() }
+        devices = HeadphoneWatcher(this) { onHeadphonesConnected() }.also { it.start() }
         scope.launch { app.eq.eq.collect { effects?.apply(it) } }
         scope.launch {
             app.settings.settings.map { it.balance to it.monoAudio }.distinctUntilChanged()
@@ -161,6 +168,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        devices?.stop()
         commitListen()
         crossfader.release()
         detachEffects()
@@ -232,6 +240,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            updatePauseAtEnd()
             commitListen()
             startTracking(mediaItem)
             if (player.isPlaying) playingSince = SystemClock.elapsedRealtime()
@@ -239,16 +248,23 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            updatePauseAtEnd()
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) scheduleQueueSave()
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) = scheduleQueueSave()
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            // The queue ran out with "stop after the queue" on: nothing more to wait for.
+            if (playbackState == Player.STATE_ENDED) PlayerExtras.stopAfterQueue.value = false
+        }
 
         override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) = scheduleQueueSave()
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 PlayerExtras.stopAfterCurrent.value = false
+                PlayerExtras.stopAfterQueue.value = false
             }
         }
 
@@ -271,6 +287,7 @@ class PlaybackService : MediaSessionService() {
                     Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_MEDIA_METADATA_CHANGED,
                     Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY,
                 )
             ) refreshWidgets()
         }
@@ -281,13 +298,7 @@ class PlaybackService : MediaSessionService() {
         val id = item?.mediaId?.toLongOrNull() ?: -1L
         val song = if (id >= 0) app.library.library.value.song(id) else null
         val md = item?.mediaMetadata
-        val info = WidgetInfo(
-            songId = id,
-            title = song?.title ?: md?.title?.toString(),
-            artist = song?.artist ?: md?.artist?.toString(),
-            playing = player.isPlaying,
-            hasQueue = player.mediaItemCount > 0,
-        )
+        val info = widgetInfo()
         SonaraWidgets.save(this, info)
         if (!SonaraWidgets.hasWidgets(this)) return
         SonaraWidgets.update(this, info)
@@ -296,9 +307,48 @@ class PlaybackService : MediaSessionService() {
             scope.launch {
                 val bmp = runCatching { app.artwork.load(song, ArtSize.Small) }.getOrNull()
                 SonaraWidgets.setArt(id, bmp)
-                if (player.currentMediaItem?.mediaId?.toLongOrNull() == id) {
-                    SonaraWidgets.update(this@PlaybackService, info.copy(playing = player.isPlaying))
+                if (SonaraWidgets.hasLarge(this@PlaybackService)) {
+                    SonaraWidgets.setLargeArt(id, runCatching { app.artwork.load(song, ArtSize.Medium) }.getOrNull())
                 }
+                if (player.currentMediaItem?.mediaId?.toLongOrNull() == id) {
+                    SonaraWidgets.update(this@PlaybackService, widgetInfo())
+                }
+            }
+        }
+        startWidgetTicker()
+    }
+
+    private fun widgetInfo(): WidgetInfo {
+        val item = player.currentMediaItem
+        val id = item?.mediaId?.toLongOrNull() ?: -1L
+        val song = if (id >= 0) app.library.library.value.song(id) else null
+        val md = item?.mediaMetadata
+        val dur = if (item?.isLive == true) 0L
+            else player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: song?.durationMs ?: 0L
+        return WidgetInfo(
+            songId = id,
+            title = song?.title ?: md?.title?.toString(),
+            artist = song?.artist ?: md?.artist?.toString(),
+            playing = player.isPlaying,
+            hasQueue = player.mediaItemCount > 0,
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            durationMs = dur,
+        )
+    }
+
+    private var widgetTicker: Job? = null
+
+    /** Keeps the large widget's progress line moving while music plays (its clock counts by itself). */
+    private fun startWidgetTicker() {
+        if (!player.isPlaying || !SonaraWidgets.hasLarge(this)) {
+            widgetTicker?.cancel(); widgetTicker = null
+            return
+        }
+        if (widgetTicker?.isActive == true) return
+        widgetTicker = scope.launch {
+            while (isActive && player.isPlaying) {
+                delay(10_000)
+                if (player.isPlaying) SonaraWidgets.update(this@PlaybackService, widgetInfo())
             }
         }
     }
@@ -341,7 +391,10 @@ class PlaybackService : MediaSessionService() {
             listenedMs = ms,
             counted = StatsLogic.countsAsPlay(ms, duration),
         )
-        scope.launch(Dispatchers.IO) { app.userData.recordPlay(event) }
+        scope.launch(Dispatchers.IO) {
+            app.userData.recordPlay(event)
+            runCatching { SonaraWidgets.updateRecent(this@PlaybackService) }
+        }
     }
 
     /** Saves where the current song is, counted among the songs on the phone only. */
@@ -400,7 +453,49 @@ class PlaybackService : MediaSessionService() {
     /** The sleep timer's share of the volume; crossfade multiplies by it. */
     private fun setSleepGain(g: Float) {
         sleepGain = g
-        player.volume = g * crossfader.mainGain
+        player.volume = sleepGain * fadeGain * crossfader.mainGain
+    }
+
+    private fun setFadeGain(g: Float) {
+        fadeGain = g
+        player.volume = sleepGain * fadeGain * crossfader.mainGain
+    }
+
+    /** Stop after this song, or after the last song when "stop after the queue" is on. */
+    private fun updatePauseAtEnd() {
+        player.pauseAtEndOfMediaItems = com.novasec.sonara.util.AutomationLogic.pauseAtEnd(
+            PlayerExtras.stopAfterCurrent.value,
+            PlayerExtras.stopAfterQueue.value,
+            player.currentMediaItemIndex,
+            player.mediaItemCount,
+        )
+    }
+
+    /** A gentle start (scheduled playback) rises from quiet to full volume over 30 seconds. */
+    private suspend fun runFadeIn() {
+        PlayerExtras.fadeInFrom.collectLatest { from ->
+            if (from == null) {
+                setFadeGain(1f)
+                return@collectLatest
+            }
+            while (true) {
+                val g = com.novasec.sonara.util.AutomationLogic.fadeInGain(SystemClock.elapsedRealtime() - from, FADE_IN_MS)
+                setFadeGain(g)
+                if (g >= 1f) break
+                delay(200)
+            }
+            PlayerExtras.fadeInFrom.value = null
+        }
+    }
+
+    /** Headphones or Bluetooth audio connected: play, if the listener turned that on. */
+    private fun onHeadphonesConnected() {
+        if (!app.settings.settings.value.resumeOnConnect) return
+        if (player.isPlaying || player.mediaItemCount == 0) return
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+        player.play()
+        android.util.Log.i("SonaraAutomation", "Headphones connected: playing")
     }
 
     private suspend fun runSleepTimer() {
@@ -458,5 +553,6 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         private const val FADE_MS = 30_000L
+        private const val FADE_IN_MS = 30_000L
     }
 }

@@ -11,6 +11,8 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.novasec.sonara.container
 import com.novasec.sonara.playback.PlaybackService
+import com.novasec.sonara.playback.QuickPlay
+import android.net.Uri
 import com.novasec.sonara.playback.toMediaItem
 import com.novasec.sonara.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,13 @@ class WidgetActionReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Main.immediate).launch {
             var controller: MediaController? = null
             try {
+                // Favorites and recently played songs start a new queue.
+                if (action == ACTION_PLAY_FAVORITES || action == ACTION_PLAY_SONG) {
+                    val what = if (action == ACTION_PLAY_FAVORITES) QuickPlay.What.FAVORITES else QuickPlay.What.SONG
+                    val ok = QuickPlay.run(app, what, songId = intent.getLongExtra(EXTRA_SONG_ID, -1L))
+                    if (!ok) openApp(app)
+                    return@launch
+                }
                 val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
                 controller = withTimeoutOrNull(6_000) { MediaController.Builder(app, token).buildAsync().await() }
                 val c = controller ?: return@launch
@@ -80,11 +89,23 @@ class WidgetActionReceiver : BroadcastReceiver() {
         const val ACTION_TOGGLE = "com.novasec.sonara.widget.TOGGLE"
         const val ACTION_NEXT = "com.novasec.sonara.widget.NEXT"
         const val ACTION_PREVIOUS = "com.novasec.sonara.widget.PREVIOUS"
+        const val ACTION_PLAY_FAVORITES = "com.novasec.sonara.widget.PLAY_FAVORITES"
+        const val ACTION_PLAY_SONG = "com.novasec.sonara.widget.PLAY_SONG"
+        const val EXTRA_SONG_ID = "song_id"
 
         fun intent(context: Context, action: String): PendingIntent {
-            val code = when (action) { ACTION_TOGGLE -> 41; ACTION_NEXT -> 42; else -> 43 }
+            val code = when (action) { ACTION_TOGGLE -> 41; ACTION_NEXT -> 42; ACTION_PLAY_FAVORITES -> 45; else -> 43 }
             val i = Intent(context, WidgetActionReceiver::class.java).setAction(action)
             return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        /** Plays one recently played song; each row gets its own request code and data so they don't overwrite each other. */
+        fun songIntent(context: Context, songId: Long, row: Int): PendingIntent {
+            val i = Intent(context, WidgetActionReceiver::class.java)
+                .setAction(ACTION_PLAY_SONG)
+                .setData(Uri.parse("sonara://widget/recent/$row/$songId"))
+                .putExtra(EXTRA_SONG_ID, songId)
+            return PendingIntent.getBroadcast(context, 50 + row, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
     }
 }

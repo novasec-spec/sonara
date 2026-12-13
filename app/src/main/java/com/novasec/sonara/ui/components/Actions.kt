@@ -76,6 +76,9 @@ object Routes {
     const val EQUALIZER = "sound/equalizer"
     const val WRAPPED = "stats/wrapped"
     const val DISCOVER = "discover"
+    const val AUTOMATION = "settings/automation"
+    const val WIDGETS = "settings/widgets"
+    fun albumTags(albumId: Long) = "tags/album/$albumId"
     fun archive(id: String) = "discover/archive/${Uri.encode(id)}"
     fun tags(ids: List<Long>) = "tags/${ids.joinToString(",")}"
     fun album(id: Long) = "album/$id"
@@ -100,6 +103,8 @@ class UiActions {
     var queueOpen by mutableStateOf(false)
     var playerExpanded by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
+    /** A screen to open once navigation is ready (from a notification, alarm or shortcut). */
+    var pendingRoute by mutableStateOf<String?>(null)
     var navigator: (String) -> Unit = {}
 
     fun songMenu(song: Song, extra: MenuExtra?) { menu = SongMenuRequest(song, extra) }
@@ -314,6 +319,8 @@ private fun SleepTimerSheet(onDismiss: () -> Unit) {
     val app = LocalContext.current.container
     val sleepAt by PlayerExtras.sleepAt.collectAsStateWithLifecycle()
     val afterCurrent by PlayerExtras.stopAfterCurrent.collectAsStateWithLifecycle()
+    val afterQueue by PlayerExtras.stopAfterQueue.collectAsStateWithLifecycle()
+    val actions = LocalActions.current
     val settings by app.settings.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -328,6 +335,7 @@ private fun SleepTimerSheet(onDismiss: () -> Unit) {
             val status = when {
                 sleepAt != null -> "Music stops in ${Format.duration((sleepAt!! - now).coerceAtLeast(0))}"
                 afterCurrent -> "Music stops when this song ends"
+                afterQueue -> "Music stops when the queue ends"
                 else -> "Off"
             }
             Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -337,6 +345,7 @@ private fun SleepTimerSheet(onDismiss: () -> Unit) {
                     FilterChip(selected = false, onClick = { app.player.setSleepTimer(m); onDismiss() }, label = { Text("$m min") })
                 }
                 FilterChip(selected = afterCurrent, onClick = { app.player.setStopAfterCurrent(!afterCurrent); onDismiss() }, label = { Text("End of song") })
+                FilterChip(selected = afterQueue, onClick = { app.player.setStopAfterQueue(!afterQueue); onDismiss() }, label = { Text("End of queue") })
             }
             Spacer(Modifier.height(16.dp))
             Text("Custom: ${custom.toInt()} min", style = MaterialTheme.typography.labelLarge)
@@ -348,10 +357,16 @@ private fun SleepTimerSheet(onDismiss: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(onClick = { app.player.setSleepTimer(custom.toInt()); onDismiss() }) { Text("Start ${custom.toInt()} min") }
-                if (sleepAt != null || afterCurrent) {
-                    TextButton(onClick = { app.player.setSleepTimer(null); app.player.setStopAfterCurrent(false); onDismiss() }) { Text("Turn off") }
+                if (sleepAt != null || afterCurrent || afterQueue) {
+                    TextButton(onClick = {
+                        app.player.setSleepTimer(null)
+                        app.player.setStopAfterCurrent(false)
+                        app.player.setStopAfterQueue(false)
+                        onDismiss()
+                    }) { Text("Turn off") }
                 }
             }
+            TextButton(onClick = { onDismiss(); actions.open(Routes.AUTOMATION) }) { Text("Wake-up music and more automation") }
         }
     }
 }

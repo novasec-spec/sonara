@@ -14,4 +14,25 @@
     <string name="widget_square_label">SONARA now playing</string>
     <string name="widget_bar_description">Song, artist and playback controls in one row</string>
     <string name="widget_square_description">Album art with playback controls</string>
+    <string name="widget_compact_label">SONARA compact</string>
+    <string name="widget_compact_description">Song name with play and next</string>
+    <string name="widget_compact_idle">Tap play to resume</string>
+    <string name="widget_minimal_label">SONARA buttons</string>
+    <string name="widget_minimal_description">Just previous, play and next</string>
+    <string name="widget_large_label">SONARA large artwork</string>
+    <string name="widget_large_description">Big album art, elapsed time and controls</string>
+    <string name="widget_recent_label">SONARA recently played</string>
+    <string name="widget_recent_description">Your last four songs, one tap to play</string>
+    <string name="widget_recent_title">Recently played</string>
+    <string name="widget_recent_empty">Songs you play show up here</string>
+    <string name="widget_favorites_label">SONARA favorites</string>
+    <string name="widget_favorites_description">One tap plays your favorites</string>
+    <string name="shortcut_shuffle">Shuffle all</string>
+    <string name="shortcut_shuffle_long">Shuffle all songs</string>
+    <string name="shortcut_favorites">Favorites</string>
+    <string name="shortcut_favorites_long">Play your favorites</string>
+    <string name="shortcut_resume">Resume</string>
+    <string name="shortcut_resume_long">Pick up where you left off</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_search_long">Search your music</string>
 </resources>

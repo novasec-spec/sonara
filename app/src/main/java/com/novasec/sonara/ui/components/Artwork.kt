@@ -57,6 +57,13 @@ class ArtworkLoader(private val context: Context) {
 
     fun knownMissing(song: Song) = song.albumId in missing
 
+    /** Forgets pictures for these albums, after their covers were changed. */
+    fun invalidate(albumIds: Collection<Long>) {
+        val prefixes = albumIds.map { "$it:" }
+        cache.snapshot().keys.filter { k -> prefixes.any { k.startsWith(it) } }.forEach { cache.remove(it) }
+        missing.removeAll(albumIds.toSet())
+    }
+
     suspend fun load(song: Song, size: ArtSize): Bitmap? {
         cache.get(key(song, size))?.let { return it }
         if (song.albumId in missing && size != ArtSize.Large) return null

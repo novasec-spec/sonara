@@ -1,5 +1,6 @@
 package com.novasec.sonara.data
 
+import com.novasec.sonara.util.ScheduleSource
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -49,6 +50,18 @@ data class Settings(
     val monoAudio: Boolean = false,
     /** Off by default: SONARA makes no network requests for music until the listener turns Discover on. */
     val onlineEnabled: Boolean = false,
+    /** Pause when headphones are unplugged or Bluetooth audio drops (Android's "becoming noisy"). */
+    val pauseOnDisconnect: Boolean = true,
+    /** Off by default: start playing when headphones or Bluetooth audio connect while SONARA is running. */
+    val resumeOnConnect: Boolean = false,
+    /** Scheduled playback ("wake up to music"). */
+    val scheduleEnabled: Boolean = false,
+    val scheduleMinute: Int = 7 * 60,
+    /** Bit 0 = Monday ... bit 6 = Sunday; 0 = once. */
+    val scheduleDays: Int = 0b0011111,
+    val scheduleSource: ScheduleSource = ScheduleSource.RESUME,
+    val schedulePlaylistId: Long = 0L,
+    val scheduleGentle: Boolean = true,
     val loaded: Boolean = false,
 )
 
@@ -80,6 +93,14 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val balance = floatPreferencesKey("balance")
         val mono = booleanPreferencesKey("mono")
         val online = booleanPreferencesKey("online_enabled")
+        val pauseDisconnect = booleanPreferencesKey("pause_on_disconnect")
+        val resumeConnect = booleanPreferencesKey("resume_on_connect")
+        val schedOn = booleanPreferencesKey("schedule_on")
+        val schedMinute = intPreferencesKey("schedule_minute")
+        val schedDays = intPreferencesKey("schedule_days")
+        val schedSource = stringPreferencesKey("schedule_source")
+        val schedPlaylist = longPreferencesKey("schedule_playlist")
+        val schedGentle = booleanPreferencesKey("schedule_gentle")
         val qIds = stringPreferencesKey("q_ids")
         val qIndex = intPreferencesKey("q_index")
         val qPos = longPreferencesKey("q_pos")
@@ -113,6 +134,14 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             balance = (p[K.balance] ?: 0f).coerceIn(-1f, 1f),
             monoAudio = p[K.mono] ?: false,
             onlineEnabled = p[K.online] ?: false,
+            pauseOnDisconnect = p[K.pauseDisconnect] ?: true,
+            resumeOnConnect = p[K.resumeConnect] ?: false,
+            scheduleEnabled = p[K.schedOn] ?: false,
+            scheduleMinute = (p[K.schedMinute] ?: 7 * 60).coerceIn(0, 24 * 60 - 1),
+            scheduleDays = (p[K.schedDays] ?: 0b0011111) and 0b1111111,
+            scheduleSource = p[K.schedSource]?.let { runCatching { ScheduleSource.valueOf(it) }.getOrNull() } ?: ScheduleSource.RESUME,
+            schedulePlaylistId = p[K.schedPlaylist] ?: 0L,
+            scheduleGentle = p[K.schedGentle] ?: true,
             loaded = true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -147,6 +176,14 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             p[K.balance] = n.balance.coerceIn(-1f, 1f)
             p[K.mono] = n.monoAudio
             p[K.online] = n.onlineEnabled
+            p[K.pauseDisconnect] = n.pauseOnDisconnect
+            p[K.resumeConnect] = n.resumeOnConnect
+            p[K.schedOn] = n.scheduleEnabled
+            p[K.schedMinute] = n.scheduleMinute.coerceIn(0, 24 * 60 - 1)
+            p[K.schedDays] = n.scheduleDays and 0b1111111
+            p[K.schedSource] = n.scheduleSource.name
+            p[K.schedPlaylist] = n.schedulePlaylistId
+            p[K.schedGentle] = n.scheduleGentle
         }
     }
 

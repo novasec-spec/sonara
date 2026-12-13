@@ -99,6 +99,11 @@ object Ion {
     val compassFilled = R.drawable.ion_compass
     val openLink = R.drawable.ion_open_outline
     val apps = R.drawable.ion_apps_outline
+    val alarm = R.drawable.ion_alarm_outline
+    val bluetooth = R.drawable.ion_bluetooth_outline
+    val flash = R.drawable.ion_flash_outline
+    val phone = R.drawable.ion_phone_portrait_outline
+    val stopCircle = R.drawable.ion_stop_circle_outline
     val text = R.drawable.ion_text_outline
     val crossfade = R.drawable.ion_git_compare_outline
     val balance = R.drawable.ion_swap_horizontal_outline

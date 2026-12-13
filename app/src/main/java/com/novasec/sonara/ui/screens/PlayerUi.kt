@@ -179,7 +179,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val shuffle by PlayerExtras.shuffle.collectAsStateWithLifecycle()
     val source by PlayerExtras.source.collectAsStateWithLifecycle()
     val sleepAt by PlayerExtras.sleepAt.collectAsStateWithLifecycle()
-    val stopAfter by PlayerExtras.stopAfterCurrent.collectAsStateWithLifecycle()
+    val stopAfterSong by PlayerExtras.stopAfterCurrent.collectAsStateWithLifecycle()
+    val stopAfterQueue by PlayerExtras.stopAfterQueue.collectAsStateWithLifecycle()
+    val stopAfter = stopAfterSong || stopAfterQueue
     val eqOn = app.eq.eq.collectAsStateWithLifecycle().value.enabled
     val song: Song? = st.currentId?.let { lib.song(it) }
     val scheme = MaterialTheme.colorScheme

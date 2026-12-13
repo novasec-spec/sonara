@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.images.AndroidArtwork
+import org.jaudiotagger.tag.reference.PictureTypes
 import java.io.File
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -42,8 +44,8 @@ class TagEditor(private val context: Context) {
             runCatching { MediaStore.createWriteRequest(context.contentResolver, songs.map { it.uri }).intentSender }.getOrNull()
         } else null
 
-    suspend fun save(song: Song, changes: Map<TagField, String>): TagSaveResult = withContext(Dispatchers.IO) {
-        if (changes.isEmpty()) return@withContext TagSaveResult.Saved
+    suspend fun save(song: Song, changes: Map<TagField, String>, cover: CoverEdit? = null): TagSaveResult = withContext(Dispatchers.IO) {
+        if (changes.isEmpty() && cover == null) return@withContext TagSaveResult.Saved
         val ext = song.path.substringAfterLast('.', "").lowercase().ifEmpty { return@withContext TagSaveResult.Failed("SONARA can't tell this file's type") }
         if (ext !in SUPPORTED) return@withContext TagSaveResult.Failed("Editing .$ext files isn't supported yet")
         val dir = File(context.cacheDir, "tag-edit").apply { mkdirs() }
@@ -60,6 +62,15 @@ class TagEditor(private val context: Context) {
             for ((field, value) in changes) {
                 val key = KEYS.getValue(field)
                 if (value.isBlank()) runCatching { tag.deleteField(key) } else tag.setField(key, value)
+            }
+            when (cover) {
+                null -> Unit
+                CoverEdit.Remove -> runCatching { tag.deleteArtworkField() }
+                is CoverEdit.Set -> {
+                    if (ext !in COVER_SUPPORTED) return@withContext TagSaveResult.Failed("Covers can't be saved into .$ext files yet")
+                    runCatching { tag.deleteArtworkField() }
+                    tag.setField(coverArtwork(cover))
+                }
             }
             audio.commit()
             if (work.length() < backup.length() / 2) return@withContext TagSaveResult.Failed("The edited file looked damaged, so nothing was changed")
@@ -87,6 +98,22 @@ class TagEditor(private val context: Context) {
         }
     }
 
+    /**
+     * jaudiotagger's Android artwork class can't work out a picture's size by itself (it would
+     * need desktop Java's image classes), which FLAC and Ogg need. The size is known here, so it
+     * is filled in directly.
+     */
+    private fun coverArtwork(c: CoverEdit.Set) = object : AndroidArtwork() {
+        override fun setImageFromData(): Boolean = true
+    }.apply {
+        binaryData = c.jpeg
+        mimeType = "image/jpeg"
+        pictureType = PictureTypes.DEFAULT_ID
+        width = c.width
+        height = c.height
+        description = ""
+    }
+
     /** Asks Android to read the file again so the new tags show up everywhere. */
     private suspend fun rescan(song: Song) {
         withTimeoutOrNull(6_000) {
@@ -97,6 +124,9 @@ class TagEditor(private val context: Context) {
     }
 
     companion object {
+        /** Formats whose tags hold a cover picture that jaudiotagger can write. */
+        val COVER_SUPPORTED = setOf("mp3", "flac", "ogg", "oga", "opus", "m4a", "mp4", "wav", "aif", "aiff", "dsf")
+
         val SUPPORTED = setOf("mp3", "flac", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wma", "dsf")
 
         private val KEYS = mapOf(

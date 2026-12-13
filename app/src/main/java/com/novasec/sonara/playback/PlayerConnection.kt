@@ -258,11 +258,26 @@ class PlayerConnection(
 
     fun setSleepTimer(minutes: Int?) {
         PlayerExtras.sleepAt.value = minutes?.let { System.currentTimeMillis() + it * 60_000L }
-        if (minutes != null) PlayerExtras.stopAfterCurrent.value = false
+        if (minutes != null) {
+            PlayerExtras.stopAfterCurrent.value = false
+            PlayerExtras.stopAfterQueue.value = false
+        }
     }
 
     fun setStopAfterCurrent(on: Boolean) {
         PlayerExtras.stopAfterCurrent.value = on
-        if (on) PlayerExtras.sleepAt.value = null
+        if (on) {
+            PlayerExtras.sleepAt.value = null
+            PlayerExtras.stopAfterQueue.value = false
+        }
+    }
+
+    /** Pause when the last song in the queue ends. */
+    fun setStopAfterQueue(on: Boolean) {
+        PlayerExtras.stopAfterQueue.value = on
+        if (on) {
+            PlayerExtras.sleepAt.value = null
+            PlayerExtras.stopAfterCurrent.value = false
+        }
     }
 }

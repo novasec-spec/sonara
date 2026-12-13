@@ -28,6 +28,10 @@ class SonaraApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Keep the scheduled playback alarm in step with the settings (it's cleared on app updates).
+        container.scope.launch {
+            com.novasec.sonara.playback.PlaySchedule.sync(this@SonaraApp, container.settings.current())
+        }
     }
 }
 
