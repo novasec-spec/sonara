@@ -35,8 +35,8 @@ class AudioEffects(sessionId: Int) {
         attached = true,
         equalizer = eq != null && levelRange != null,
         bandCentersHz = runCatching { eq?.let { e -> (0 until e.numberOfBands).map { e.getCenterFreq(it.toShort()) / 1000 } } }.getOrNull().orEmpty(),
-        bassBoost = bass != null && runCatching { bass.strengthSupported }.getOrDefault(false),
-        virtualizer = virt != null && runCatching { virt.strengthSupported }.getOrDefault(false),
+        bassBoost = bass != null && runCatching { bass?.strengthSupported == true }.getOrDefault(false),
+        virtualizer = virt != null && runCatching { virt?.strengthSupported == true }.getOrDefault(false),
         loudness = loud != null,
     )
 
