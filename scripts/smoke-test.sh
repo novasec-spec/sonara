@@ -110,10 +110,16 @@ ui_tap_below() { # tap the first row under the line of text that starts with $1
   local xy
   xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
 import re, sys, xml.etree.ElementTree as ET
+nodes = []
 for n in ET.parse(sys.argv[1]).getroot().iter("node"):
-    if (n.get("text") or "").lower().startswith(sys.argv[2].lower()):
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        print(380, y2 + 95); break
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+    nodes.append(((n.get("text") or "").strip(), x1, y1, x2, y2))
+head = next((b for b in nodes if b[0].lower().startswith(sys.argv[2].lower())), None)
+if head:
+    below = [b for b in nodes if b[0] and b[2] >= head[4] and b[1] > 40]
+    if below:
+        t = min(below, key=lambda b: b[2])
+        print((t[1] + t[3]) // 2, (t[2] + t[4]) // 2)
 PY2
 )
   if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped the first row under '$1' at $xy"; return 0; fi
@@ -327,6 +333,8 @@ ui_tap_exact "Play" ; sleep 12
 session
 check "An archive track streams" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
 adb shell input keyevent KEYCODE_BACK ; sleep 2
+dump
+grep -q 'Free downloads' "$out/ui.xml" || { ui_tap "Discover" ; sleep 2 ; }
 
 ui_tap_exact "Radio" ; sleep 2
 wait_rows 40 ; shot 27-discover-radio
