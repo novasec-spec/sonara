@@ -37,5 +37,5 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 ## Known gaps
 - Not yet tested on a physical phone.
 - Build 5 (2026-12-13): 10 of 10 emulator smoke checks pass: install, launch, library scan, playback via the media session, notification, Next and Pause keys, Now Playing and queue open, no crash.
-- Milestone 2 smoke checks are listed in each build's summary on GitHub Actions.
+- Build 8 (2026-12-13): 16 of 16 emulator smoke checks pass, adding lyrics from inside the song file, the equalizer turning on with Rock while music keeps playing, the band sliders, and both widgets registered with Android.
 - The development sandbox cannot reach Google's Maven, so every build runs on GitHub Actions.
