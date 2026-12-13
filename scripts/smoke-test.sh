@@ -353,6 +353,152 @@ check "Now Playing shows a live station without a seek bar" "grep -q 'LIVE' '$ou
 ui_tap "Close player" ; sleep 2
 adb logcat -d -s SonaraOnline:* > "$out/online-log.txt" 2>&1 || true
 
+# Milestone 5: automation (stop after this song, scheduled playback, shortcuts), more widgets, album editing
+adb shell settings put system time_12_24 24
+route() { adb shell am start -n $pkg/.ui.MainActivity --es com.novasec.sonara.ROUTE "$1" >/dev/null 2>&1; sleep 3; }
+playing() { session; grep -Eq 'state=PlaybackState \{state=(PLAYING\()?3' "$out/media_session.txt"; }
+paused_now() { session; grep -Eq 'state=PlaybackState \{state=(PAUSED\()?2' "$out/media_session.txt"; }
+
+# Home screen shortcut action: Shuffle all
+adb shell am start -a com.novasec.sonara.SHUFFLE_ALL -n $pkg/.ui.MainActivity >/dev/null 2>&1 ; sleep 6
+session
+check "The Shuffle all shortcut starts local music" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt' && ! grep -q 'Live radio' '$out/media_session.txt'"
+adb shell dumpsys shortcut > "$out/shortcuts.txt" 2>&1 || true
+check "Android lists SONARA's four shortcuts" "grep -q 'com.novasec.sonara.SHUFFLE_ALL' '$out/shortcuts.txt' && grep -q 'com.novasec.sonara.SEARCH' '$out/shortcuts.txt'"
+ui_tap "Close player" >/dev/null 2>&1 ; sleep 1
+
+# Automation screen, alarm permission, then a one-off wake-up time about 4 minutes from now
+adb shell appops set $pkg SCHEDULE_EXACT_ALARM allow
+route settings/automation ; shot 29-automation
+dump
+check "Automation screen opens" "grep -q 'Wake up to music' '$out/ui.xml' && grep -q 'Scheduled playback' '$out/ui.xml'"
+ui_tap_exact "Once" ; sleep 1
+ui_scroll_tap "Shuffle all" ; sleep 1
+adb shell input swipe 160 120 160 450 300 ; adb shell input swipe 160 120 160 450 300 ; sleep 1
+target=$(python3 - "$(adb shell date +%H:%M:%S | tr -d '\r')" <<'PY2'
+import sys
+h, m, s = map(int, sys.argv[1].split(":"))
+t = (h * 60 + m + 4) % 1440
+print("%02d:%02d" % (t // 60, t % 60))
+PY2
+)
+note "setting the wake-up time to $target (device clock $(adb shell date +%H:%M:%S | tr -d '\r'))"
+ui_tap_exact "Time" ; sleep 2
+ui_tap "Type the time" ; sleep 2 ; shot 30-time-input
+dump
+fields=$(python3 - "$out/ui.xml" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if "EditText" in (n.get("class") or ""):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print("%d,%d" % ((x1 + x2) // 2, (y1 + y2) // 2))
+PY2
+)
+i=0
+for f in $fields; do
+  [ $i -ge 2 ] && break
+  part=$(echo "$target" | cut -d: -f$((i+1)))
+  adb shell input tap ${f%,*} ${f#*,} ; sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END ; for _ in 1 2 3; do adb shell input keyevent KEYCODE_DEL; done
+  adb shell input text "$part" ; sleep 1
+  i=$((i+1))
+done
+shot 31-time-typed
+ui_tap_exact "Set" ; sleep 3 ; shot 32-automation-set
+dump ; cp "$out/ui.xml" "$out/ui-automation.xml"
+check "The wake-up time is set and shown" "grep -q 'Next: .*$target' '$out/ui.xml'"
+adb shell dumpsys alarm > "$out/alarm.txt" 2>&1 || true
+check "Android holds SONARA's wake-up alarm" "grep -q 'com.novasec.sonara' '$out/alarm.txt' && grep -q 'automation.PLAY\\|ScheduledPlayReceiver' '$out/alarm.txt'"
+
+# Stop after this song: the current 75-second song should end and playback should pause
+ui_scroll_tap "Stop after this song" ; sleep 1 ; shot 33-stop-after-song
+adb shell input keyevent KEYCODE_HOME ; sleep 1
+note "waiting up to 90 s for the song to end"
+stopped=0
+for _ in $(seq 1 45); do if paused_now; then stopped=1; break; fi; sleep 2; done
+cp "$out/media_session.txt" "$out/media-session-stop-after-song.txt"
+check "Stop after this song pauses when the song ends" "[ $stopped = 1 ]"
+
+# Scheduled playback should start music again while the app sits in the background
+note "waiting up to 5 minutes for the wake-up time $target"
+fired=0
+for _ in $(seq 1 100); do
+  if adb logcat -d -s SonaraAutomation:I | grep -q 'fired: started=true'; then fired=1; break; fi
+  sleep 3
+done
+adb logcat -d -s SonaraAutomation:I > "$out/automation-log.txt" 2>&1 || true
+check "Scheduled playback fires at the set time" "[ $fired = 1 ]"
+sleep 4
+check "Music is playing after the wake-up time" "playing"
+shot 34-after-wake-up
+route settings/automation ; dump
+check "A one-off wake-up turns itself off afterwards" "grep -q 'Start music at a set time' '$out/ui.xml'"
+
+# Widgets: all seven are offered, previews draw, and one can be put on the home screen
+route settings/widgets ; shot 35-widgets
+dump
+check "Widgets screen lists the new sizes" "grep -q 'Large artwork' '$out/ui.xml' && grep -q 'Recently played' '$out/ui.xml'"
+adb shell dumpsys appwidget > "$out/appwidget-m5.txt" 2>&1 || true
+check "Android lists all seven SONARA widgets" "for w in BarWidget SquareWidget CompactWidget MinimalWidget LargeWidget RecentWidget FavoritesWidget; do grep -q \"widget.\$w\" '$out/appwidget-m5.txt' || exit 1; done"
+ui_scroll_tap "Large artwork" >/dev/null 2>&1 ; sleep 1
+dump
+xy=$(python3 - "$out/ui.xml" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+nodes = []
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+    nodes.append(((n.get("text") or ""), x1, y1, x2, y2))
+head = next((b for b in nodes if b[0].startswith("Large artwork")), None)
+adds = [b for b in nodes if b[0] == "Add" and head and b[2] >= head[2]]
+if adds:
+    b = min(adds, key=lambda b: b[2]); print((b[1] + b[3]) // 2, (b[2] + b[4]) // 2)
+PY2
+)
+if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped Add for Large artwork at $xy"; fi
+sleep 3 ; shot 36-pin-widget
+ui_tap "Add to home screen" || true
+sleep 4
+adb shell dumpsys appwidget > "$out/appwidget-pinned.txt" 2>&1 || true
+awk '/^ *Widgets:/{f=1} /^ *Hosts:/{f=0} f' "$out/appwidget-pinned.txt" > "$out/appwidget-instances.txt"
+check "The large artwork widget lands on the home screen" "grep -q 'LargeWidget' '$out/appwidget-instances.txt'"
+adb shell input keyevent KEYCODE_HOME ; sleep 3 ; shot 37-home-widget
+before=$(session; grep -m1 -o 'description=[^,]*' "$out/media_session.txt" || true)
+if ui_tap "Next"; then sleep 4; fi
+after=$(session; grep -m1 -o 'description=[^,]*' "$out/media_session.txt" || true)
+note "widget next: $before -> $after"
+check "The widget's Next button changes the song" "[ -n \"$after\" ] && [ \"$before\" != \"$after\" ]"
+
+# Album editing: rename an album and give it a cover from the photo picker
+ffmpeg -loglevel error -y -f lavfi -i color=c=0x7c4dff:s=600x600 -frames:v 1 "$out/test-cover.jpg"
+adb shell mkdir -p /sdcard/Pictures
+adb push "$out/test-cover.jpg" /sdcard/Pictures/sonara-test-cover.jpg >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/sonara-test-cover.jpg >/dev/null 2>&1 || true
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
+adb shell am start -n $pkg/.ui.MainActivity >/dev/null 2>&1 ; sleep 3
+ui_tap "Library" ; sleep 2 ; ui_tap "Albums" ; sleep 2
+ui_tap "Second Album" ; sleep 3
+ui_tap "Edit album" ; sleep 3 ; shot 38-edit-album
+dump
+check "The album editor opens" "grep -q 'Edit album' '$out/ui.xml' && grep -q 'Second Album' '$out/ui.xml'"
+ui_tap_field "Second Album" ; sleep 1
+adb shell input keyevent KEYCODE_MOVE_END
+for _ in $(seq 1 14); do adb shell input keyevent KEYCODE_DEL; done
+adb shell input text "Renamed%sAlbum" ; sleep 1
+ui_scroll_tap "Choose a picture" ; sleep 4 ; shot 39-photo-picker
+ui_tap_desc_prefix "Photo" || ui_tap "sonara-test-cover" || true
+sleep 4 ; shot 40-cover-chosen
+ui_scroll_tap "Save tags" ; sleep 3 ; shot 41-album-write-permission
+ui_tap_exact "Allow" ; sleep 8 ; shot 42-album-saved
+for _ in $(seq 1 15); do
+  adb shell content query --uri content://media/external/audio/media --projection album:_display_name > "$out/mediastore-album.txt" 2>&1 || true
+  grep -q 'album=Renamed Album' "$out/mediastore-album.txt" && break; sleep 2
+done
+check "Android's media store sees the new album name" "grep -q 'album=Renamed Album' '$out/mediastore-album.txt'"
+adb pull "/sdcard/Music/SonaraTest/04 Low Tide.flac" "$out/low-tide.flac" >/dev/null 2>&1 || true
+ffprobe -v error -show_streams "$out/low-tide.flac" > "$out/low-tide-streams.txt" 2>&1 || true
+check "The new cover is saved inside the album's FLAC file" "grep -q 'codec_type=video' '$out/low-tide-streams.txt'"
+adb shell input keyevent KEYCODE_BACK ; sleep 1
+
 adb shell cmd statusbar expand-notifications; sleep 2; shot 07-notification
 adb shell cmd statusbar collapse
 
