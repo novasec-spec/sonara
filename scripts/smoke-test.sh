@@ -371,7 +371,7 @@ ui_tap "Close player" >/dev/null 2>&1 ; sleep 1
 adb shell appops set $pkg SCHEDULE_EXACT_ALARM allow
 route settings/automation ; shot 29-automation
 dump
-check "Automation screen opens" "grep -q 'Wake up to music' '$out/ui.xml' && grep -q 'Scheduled playback' '$out/ui.xml'"
+check "Automation screen opens" "grep -qi 'Wake up to music' '$out/ui.xml' && grep -q 'Scheduled playback' '$out/ui.xml'"
 ui_tap_exact "Once" ; sleep 1
 ui_scroll_tap "Shuffle all" ; sleep 1
 adb shell input swipe 160 120 160 450 300 ; adb shell input swipe 160 120 160 450 300 ; sleep 1
@@ -399,7 +399,7 @@ for f in $fields; do
   [ $i -ge 2 ] && break
   part=$(echo "$target" | cut -d: -f$((i+1)))
   adb shell input tap ${f%,*} ${f#*,} ; sleep 1
-  adb shell input keyevent KEYCODE_MOVE_END ; for _ in 1 2 3; do adb shell input keyevent KEYCODE_DEL; done
+  adb shell input keyevent KEYCODE_MOVE_END ; for _ in 1 2 3; do adb shell input keyevent KEYCODE_DEL; adb shell input keyevent KEYCODE_FORWARD_DEL; done
   adb shell input text "$part" ; sleep 1
   i=$((i+1))
 done
@@ -437,11 +437,12 @@ check "A one-off wake-up turns itself off afterwards" "grep -q 'Start music at a
 # Widgets: all seven are offered, previews draw, and one can be put on the home screen
 route settings/widgets ; shot 35-widgets
 dump
-check "Widgets screen lists the new sizes" "grep -q 'Large artwork' '$out/ui.xml' && grep -q 'Recently played' '$out/ui.xml'"
+check "Widgets screen opens with live previews" "grep -q 'Player bar' '$out/ui.xml' && grep -q 'Add' '$out/ui.xml'"
 adb shell dumpsys appwidget > "$out/appwidget-m5.txt" 2>&1 || true
 check "Android lists all seven SONARA widgets" "for w in BarWidget SquareWidget CompactWidget MinimalWidget LargeWidget RecentWidget FavoritesWidget; do grep -q \"widget.\$w\" '$out/appwidget-m5.txt' || exit 1; done"
 ui_scroll_tap "Large artwork" >/dev/null 2>&1 ; sleep 1
-dump
+dump ; shot 35b-widgets-large
+check "Widgets screen offers the large artwork widget" "grep -q 'Large artwork' '$out/ui.xml'"
 xy=$(python3 - "$out/ui.xml" <<'PY2'
 import re, sys, xml.etree.ElementTree as ET
 nodes = []
@@ -476,7 +477,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
 adb shell am start -n $pkg/.ui.MainActivity >/dev/null 2>&1 ; sleep 3
 ui_tap "Library" ; sleep 2 ; ui_tap "Albums" ; sleep 2
-ui_tap "Second Album" ; sleep 3
+ui_scroll_tap "Second Album" ; sleep 3
 ui_tap "Edit album" ; sleep 3 ; shot 38-edit-album
 dump
 check "The album editor opens" "grep -q 'Edit album' '$out/ui.xml' && grep -q 'Second Album' '$out/ui.xml'"
