@@ -120,6 +120,12 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
 
         item { Group("Playback") }
         item { Line(Ion.options, "Equalizer", "Presets, bands, bass boost, surround and loudness") { actions.open(Routes.EQUALIZER) } }
+        item { CrossfadePicker(s.crossfadeSec) { v -> set { it.copy(crossfadeSec = v) } } }
+        if (s.crossfadeSec > 0) {
+            item { Toggle(Ion.albums, "Keep albums seamless", "No crossfade between songs of the same album played in order", s.crossfadeSkipAlbums) { v -> set { it.copy(crossfadeSkipAlbums = v) } } }
+        }
+        item { BalanceSlider(s.balance) { v -> set { it.copy(balance = v) } } }
+        item { Toggle(Ion.ear, "Mono audio", "Play both channels in each ear, handy with one earbud", s.monoAudio) { v -> set { it.copy(monoAudio = v) } } }
         item { Toggle(Ion.redo, "Resume where you left off", "Restore the queue and position when SONARA opens", s.resumeLastSession) { v -> set { it.copy(resumeLastSession = v) } } }
         item { Toggle(Ion.volume, "Skip silence", "Jump over silent parts of tracks", s.skipSilence) { v -> set { it.copy(skipSilence = v) } } }
         item { Toggle(Ion.moon, "Fade out on sleep timer", "Lower the volume over the last 30 seconds", s.sleepFadeOut) { v -> set { it.copy(sleepFadeOut = v) } } }
@@ -193,6 +199,69 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         confirmButton = { TextButton(onClick = { confirmClear = false; app.userData.clearHistory(); actions.toast("Listening history cleared") }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun CrossfadePicker(value: Int, onChange: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Ic(Ion.crossfade, null, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Crossfade", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (value == 0) "Off: songs change with no overlap" else "The end of each song blends into the next over $value seconds",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(Modifier.padding(start = 38.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0, 2, 4, 6, 8, 10, 12).forEach { sec ->
+                FilterChip(
+                    selected = value == sec,
+                    onClick = { onChange(sec) },
+                    label = { Text(if (sec == 0) "Off" else "$sec s") },
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BalanceSlider(value: Float, onChange: (Float) -> Unit) {
+    var draft by remember(value) { mutableFloatStateOf(value) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Ic(Ion.balance, null, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Balance", style = MaterialTheme.typography.bodyLarge)
+                val pct = kotlin.math.abs(draft * 100).toInt()
+                Text(
+                    when {
+                        pct == 0 -> "Centred"
+                        draft < 0 -> "$pct% towards the left"
+                        else -> "$pct% towards the right"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (draft != 0f) TextButton(onClick = { draft = 0f; onChange(0f) }) { Text("Centre") }
+        }
+        Row(Modifier.padding(start = 38.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("L", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(
+                value = draft,
+                onValueChange = { v -> draft = if (kotlin.math.abs(v) < 0.04f) 0f else v },
+                onValueChangeFinished = { onChange(draft) },
+                valueRange = -1f..1f,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Text("R", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable

@@ -97,6 +97,11 @@ object Ion {
     val globe = R.drawable.ion_globe_outline
     val apps = R.drawable.ion_apps_outline
     val text = R.drawable.ion_text_outline
+    val crossfade = R.drawable.ion_git_compare_outline
+    val balance = R.drawable.ion_swap_horizontal_outline
+    val ear = R.drawable.ion_ear_outline
+    val edit = R.drawable.ion_create_outline
+    val gift = R.drawable.ion_gift_outline
 }
 
 @Composable

@@ -54,6 +54,9 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveJob: Job? = null
     private var effects: AudioEffects? = null
+    private lateinit var renderers: SonaraRenderersFactory
+    private lateinit var crossfader: Crossfader
+    private var sleepGain = 1f
 
     // Listening-time tracking for the current item
     private var trackedItem: MediaItem? = null
@@ -64,7 +67,8 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         app = applicationContext.container
-        player = ExoPlayer.Builder(this)
+        renderers = SonaraRenderersFactory(this)
+        player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -79,6 +83,16 @@ class PlaybackService : MediaSessionService() {
         runCatching { (getSystemService(AUDIO_SERVICE) as AudioManager).generateAudioSessionId() }
             .getOrNull()?.takeIf { it > 0 }?.let { player.audioSessionId = it }
         attachEffects(player.audioSessionId)
+        crossfader = Crossfader(
+            context = this,
+            main = player,
+            scope = scope,
+            renderers = renderers,
+            settings = { app.settings.settings.value },
+            songOf = { item -> item?.mediaId?.toLongOrNull()?.let { app.library.library.value.song(it) } },
+            sleepGain = { sleepGain },
+        )
+        crossfader.start()
 
         val openIntent = Intent(this, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
@@ -110,6 +124,10 @@ class PlaybackService : MediaSessionService() {
             PlayerExtras.stopAfterCurrent.collect { player.pauseAtEndOfMediaItems = it }
         }
         scope.launch { app.eq.eq.collect { effects?.apply(it) } }
+        scope.launch {
+            app.settings.settings.map { it.balance to it.monoAudio }.distinctUntilChanged()
+                .collect { (balance, mono) -> AudioMixState.set(balance, mono) }
+        }
         scope.launch { runSleepTimer() }
         scope.launch {
             PlayerExtras.shuffle.collect { scheduleQueueSave() }
@@ -134,6 +152,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         commitListen()
+        crossfader.release()
         detachEffects()
         runCatching { SonaraWidgets.update(this, SonaraWidgets.load(this)) } // show paused
         val p = player
@@ -354,24 +373,30 @@ class PlaybackService : MediaSessionService() {
         // Not prepared on purpose: nothing plays, and no notification shows, until the listener presses play.
     }
 
+    /** The sleep timer's share of the volume; crossfade multiplies by it. */
+    private fun setSleepGain(g: Float) {
+        sleepGain = g
+        player.volume = g * crossfader.mainGain
+    }
+
     private suspend fun runSleepTimer() {
         PlayerExtras.sleepAt.collectLatest { target ->
             if (target == null) {
-                player.volume = 1f
+                setSleepGain(1f)
                 return@collectLatest
             }
             while (true) {
                 val remaining = target - System.currentTimeMillis()
                 if (remaining <= 0) {
                     player.pause()
-                    player.volume = 1f
+                    setSleepGain(1f)
                     PlayerExtras.sleepAt.value = null
                     break
                 }
                 if (app.settings.settings.value.sleepFadeOut && remaining < FADE_MS) {
-                    player.volume = (remaining.toFloat() / FADE_MS).coerceIn(0.05f, 1f)
-                } else if (player.volume != 1f) {
-                    player.volume = 1f
+                    setSleepGain((remaining.toFloat() / FADE_MS).coerceIn(0.05f, 1f))
+                } else if (sleepGain != 1f) {
+                    setSleepGain(1f)
                 }
                 delay(if (remaining < FADE_MS) 250 else 1000)
             }

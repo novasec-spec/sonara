@@ -40,6 +40,13 @@ data class Settings(
     val sleepFadeOut: Boolean = true,
     /** Off by default: SONARA only looks lyrics up on LRCLIB after the listener allows it. */
     val lyricsOnline: Boolean = false,
+    /** Seconds the end of one song overlaps the start of the next; 0 turns crossfade off. */
+    val crossfadeSec: Int = 0,
+    /** Keeps albums played in order seamless (live albums, DJ mixes) even when crossfade is on. */
+    val crossfadeSkipAlbums: Boolean = true,
+    /** Left-right balance from -1 (left only) to 1 (right only). */
+    val balance: Float = 0f,
+    val monoAudio: Boolean = false,
     val loaded: Boolean = false,
 )
 
@@ -66,6 +73,10 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val statsHome = booleanPreferencesKey("stats_home")
         val sleepFade = booleanPreferencesKey("sleep_fade")
         val lyricsOnline = booleanPreferencesKey("lyrics_online")
+        val crossfade = intPreferencesKey("crossfade_sec")
+        val crossfadeAlbums = booleanPreferencesKey("crossfade_skip_albums")
+        val balance = floatPreferencesKey("balance")
+        val mono = booleanPreferencesKey("mono")
         val qIds = stringPreferencesKey("q_ids")
         val qIndex = intPreferencesKey("q_index")
         val qPos = longPreferencesKey("q_pos")
@@ -94,6 +105,10 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             showStatsOnHome = p[K.statsHome] ?: true,
             sleepFadeOut = p[K.sleepFade] ?: true,
             lyricsOnline = p[K.lyricsOnline] ?: false,
+            crossfadeSec = (p[K.crossfade] ?: 0).coerceIn(0, 12),
+            crossfadeSkipAlbums = p[K.crossfadeAlbums] ?: true,
+            balance = (p[K.balance] ?: 0f).coerceIn(-1f, 1f),
+            monoAudio = p[K.mono] ?: false,
             loaded = true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -123,6 +138,10 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             p[K.statsHome] = n.showStatsOnHome
             p[K.sleepFade] = n.sleepFadeOut
             p[K.lyricsOnline] = n.lyricsOnline
+            p[K.crossfade] = n.crossfadeSec.coerceIn(0, 12)
+            p[K.crossfadeAlbums] = n.crossfadeSkipAlbums
+            p[K.balance] = n.balance.coerceIn(-1f, 1f)
+            p[K.mono] = n.monoAudio
         }
     }
 

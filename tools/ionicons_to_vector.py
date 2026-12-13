@@ -19,6 +19,7 @@ radio-outline layers-outline shield-checkmark-outline sunny-outline moon contras
 remove-circle-outline grid-outline expand-outline contract-outline pulse-outline trophy-outline hourglass-outline
 musical-notes-outline cloud-offline-outline arrow-redo-outline save-outline download-outline
 options-outline document-text-outline cloud-download-outline globe-outline apps-outline
+git-compare-outline swap-horizontal-outline ear-outline create-outline gift-outline
 """
 
 NS = '{http://www.w3.org/2000/svg}'

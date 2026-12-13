@@ -10,6 +10,7 @@ import com.novasec.sonara.data.EqRepository
 import com.novasec.sonara.data.LibraryRepository
 import com.novasec.sonara.data.LyricsRepository
 import com.novasec.sonara.data.SettingsRepository
+import com.novasec.sonara.data.TagEditor
 import com.novasec.sonara.data.UserDataRepository
 import com.novasec.sonara.data.db.SonaraDatabase
 import com.novasec.sonara.playback.PlayerConnection
@@ -38,6 +39,7 @@ class AppContainer(context: Context) {
     val userData = UserDataRepository(db, scope)
     val artwork = ArtworkLoader(context)
     val lyrics = LyricsRepository(context)
+    val tagEditor = TagEditor(context)
     val player = PlayerConnection(context, library, scope)
 
     init {

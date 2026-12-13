@@ -73,8 +73,8 @@ class MediaScanner(private val context: Context) {
                     out += Song(
                         id = c.getLong(iId),
                         title = c.getString(iTitle)?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.'),
-                        artist = rawArtist?.takeIf { it.isNotBlank() && it != MediaStore.UNKNOWN_STRING } ?: "Unknown artist",
-                        album = c.getString(iAlbum)?.takeIf { it.isNotBlank() } ?: "Unknown album",
+                        artist = rawArtist?.takeIf { it.isNotBlank() && it != MediaStore.UNKNOWN_STRING } ?: UNKNOWN_ARTIST,
+                        album = c.getString(iAlbum)?.takeIf { it.isNotBlank() } ?: UNKNOWN_ALBUM,
                         albumId = c.getLong(iAlbumId),
                         albumArtist = if (iAlbumArtist >= 0) c.getString(iAlbumArtist) else null,
                         durationMs = c.getLong(iDur),
@@ -122,6 +122,8 @@ class MediaScanner(private val context: Context) {
     }
 
     companion object {
+        const val UNKNOWN_ARTIST = "Unknown artist"
+        const val UNKNOWN_ALBUM = "Unknown album"
         private const val TAG = "SonaraScanner"
         fun songUri(id: Long) = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     }

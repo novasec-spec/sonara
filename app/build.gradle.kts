@@ -118,6 +118,8 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.1")
+    // Reads and writes tags in MP3, FLAC, Ogg, Opus, M4A and more (LGPL 2.1, used unmodified).
+    implementation("net.jthink:jaudiotagger:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
 }

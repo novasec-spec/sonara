@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,7 +94,13 @@ fun StatsScreen(onBack: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            ScreenTitle("Your listening", Modifier.statusBarsPadding(), onBack = onBack)
+            ScreenTitle("Your listening", Modifier.statusBarsPadding(), onBack = onBack) {
+                TextButton(onClick = { actions.open(Routes.WRAPPED) }) {
+                    Ic(Ion.gift, null, size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Wrapped")
+                }
+            }
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Range.entries) { r -> FilterChip(range == r, { range = r }, label = { Text(r.label) }, shape = RoundedCornerShape(12.dp)) }
             }

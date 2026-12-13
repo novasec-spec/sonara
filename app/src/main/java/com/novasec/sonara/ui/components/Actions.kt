@@ -71,6 +71,8 @@ object Routes {
     const val DUPLICATES = "tools/duplicates"
     const val MISSING_ART = "tools/artwork"
     const val EQUALIZER = "sound/equalizer"
+    const val WRAPPED = "stats/wrapped"
+    fun tags(ids: List<Long>) = "tags/${ids.joinToString(",")}"
     fun album(id: Long) = "album/$id"
     fun artist(name: String) = "artist/${Uri.encode(name)}"
     fun folder(path: String) = "folder/${Uri.encode(path)}"
@@ -165,6 +167,7 @@ private fun SongMenuSheet(req: SongMenuRequest, actions: UiActions, onDismiss: (
             MenuItem(Ion.disc, "Go to album") { onDismiss(); actions.open(Routes.album(song.albumId)) }
             MenuItem(Ion.person, "Go to artist") { onDismiss(); actions.open(Routes.artist(com.novasec.sonara.util.LibraryLogic.splitArtists(song.artist).first())) }
             MenuItem(Ion.share, "Share") { onDismiss(); runCatching { shareSong(ctx, song) } }
+            MenuItem(Ion.edit, "Edit tags") { onDismiss(); actions.open(Routes.tags(listOf(song.id))) }
             MenuItem(Ion.info, "Song info") { onDismiss(); actions.info = song }
         }
     }

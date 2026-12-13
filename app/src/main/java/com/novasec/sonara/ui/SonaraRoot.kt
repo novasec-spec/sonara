@@ -73,6 +73,8 @@ import com.novasec.sonara.ui.screens.AlbumScreen
 import com.novasec.sonara.ui.screens.ArtistScreen
 import com.novasec.sonara.ui.screens.DuplicatesScreen
 import com.novasec.sonara.ui.screens.EqualizerScreen
+import com.novasec.sonara.ui.screens.TagEditorScreen
+import com.novasec.sonara.ui.screens.WrappedScreen
 import com.novasec.sonara.ui.screens.ExcludedFoldersScreen
 import com.novasec.sonara.ui.screens.FolderScreen
 import com.novasec.sonara.ui.screens.GenreScreen
@@ -193,6 +195,11 @@ private fun MainShell(actions: UiActions) {
                 composable(Routes.DUPLICATES) { DuplicatesScreen(back) }
                 composable(Routes.MISSING_ART) { MissingArtworkScreen(back) }
                 composable(Routes.EQUALIZER) { EqualizerScreen(back) }
+                composable(Routes.WRAPPED) { WrappedScreen(back) }
+                composable("tags/{ids}") { e ->
+                    val ids = e.arguments?.getString("ids").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+                    TagEditorScreen(ids, back)
+                }
                 composable("album/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> AlbumScreen(e.arguments?.getLong("id") ?: 0L, back) }
                 composable("playlist/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> PlaylistScreen(e.arguments?.getLong("id") ?: 0L, back) }
                 composable("artist/{name}") { e -> ArtistScreen(Uri.decode(e.arguments?.getString("name") ?: ""), back) }

@@ -90,6 +90,12 @@ interface StatsDao {
     @Query("SELECT * FROM play_events ORDER BY startedAt DESC LIMIT :limit")
     fun history(limit: Int): Flow<List<PlayEvent>>
 
+    @Query("SELECT * FROM play_events WHERE startedAt >= :start AND startedAt < :end ORDER BY startedAt")
+    suspend fun eventsBetween(start: Long, end: Long): List<PlayEvent>
+
+    @Query("SELECT MIN(startedAt) FROM play_events")
+    suspend fun firstEventAt(): Long?
+
     @Query("DELETE FROM play_events")
     suspend fun clear()
 }
