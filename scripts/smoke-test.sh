@@ -332,7 +332,6 @@ for _ in $(seq 1 30); do
   grep -q '/Music/SONARA/' "$out/mediastore-dl.txt" && break
   sleep 2
 done
-adb shell content query --uri content://media/external/file --projection _data:mime_type:is_pending --where "_data LIKE '%SONARA%'" > "$out/mediastore-files.txt" 2>&1 || true
 adb logcat -d -s SonaraOnline:* DownloadManager:* MediaProvider:* > "$out/download-log.txt" 2>&1 || true
 check "Android's media store lists the download" "grep -q '/Music/SONARA/' '$out/mediastore-dl.txt'"
 ui_tap_exact "Play" ; sleep 12
