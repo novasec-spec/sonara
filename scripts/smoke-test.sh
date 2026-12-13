@@ -56,7 +56,7 @@ session() { adb shell dumpsys media_session > "$out/media_session.txt"; }
 ui_scroll_tap() { # scroll down until a node matching $1 shows, then tap it
   for _ in 1 2 3 4 5 6 7 8; do
     dump; if grep -qi "$1" "$out/ui.xml"; then ui_tap "$1"; return $?; fi
-    adb shell input swipe 160 500 160 200 400; sleep 1
+    adb shell input swipe 160 380 160 110 400; sleep 1  # stay above the mini player: swiping up on it opens Now Playing
   done
   note "could not find '$1' after scrolling"; return 1
 }
@@ -181,7 +181,7 @@ check "Both home screen widgets are available" "grep -q 'widget.BarWidget' '$out
 
 # Milestone 3: crossfade, balance and mono, tag editing, SONARA Wrapped
 sleep 2
-ui_tap "Close player" || adb shell input tap 32 52 ; sleep 2
+ui_tap "Close player" ; sleep 2
 dump; cp "$out/ui.xml" "$out/ui-before-settings.xml"
 ui_tap "Settings" ; sleep 3
 ui_scroll_tap "6 s" ; sleep 2 ; shot 13-settings-crossfade
