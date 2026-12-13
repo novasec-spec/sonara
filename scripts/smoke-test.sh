@@ -169,7 +169,7 @@ shot 01-home
 check "App is running after launch" "adb shell pidof $pkg >/dev/null"
 
 ui_tap "Library" && sleep 3 && shot 02-library-songs
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 check "Library lists the test songs" "grep -q 'Sunrise Tone' '$out/ui.xml' && grep -q 'Night Drive' '$out/ui.xml'"
 
 ui_tap "Albums" && sleep 2 && shot 03-library-albums
@@ -194,7 +194,7 @@ cp "$out/media_session.txt" "$out/media-session-paused.txt"
 adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 2
 
 # Open Now Playing by tapping the mini player's title area (left of its Pause button).
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 xy=$(python3 - "$out/ui.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 for n in ET.parse(sys.argv[1]).getroot().iter("node"):
@@ -205,27 +205,27 @@ PY
 if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped mini player at $xy"; fi
 sleep 3
 shot 05-now-playing
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 check "Now Playing opens from the mini player" "grep -q 'Close player' '$out/ui.xml'"
 ui_tap "Queue" ; sleep 2 ; shot 06-queue
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # Milestone 2: synced lyrics stored inside the test files
 ui_tap "Lyrics" ; sleep 4 ; shot 09-lyrics
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 cp "$out/ui.xml" "$out/ui-lyrics.xml"
 check "Lyrics from the song file show on Now Playing" "grep -q 'SONARA test lyric line' '$out/ui.xml' && grep -q 'Stored inside the song file' '$out/ui.xml'"
 
 # Milestone 2: equalizer, opened from Now Playing
 ui_tap "Equalizer" ; sleep 3 ; shot 10-equalizer
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 check "Equalizer screen opens" "grep -q 'Equalizer off' '$out/ui.xml' && grep -q 'Presets' '$out/ui.xml'"
 ui_tap "Equalizer off" ; sleep 1
 ui_tap "Rock" ; sleep 2 ; shot 11-equalizer-rock
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 check "Equalizer turns on with a preset" "grep -q 'Equalizer on' '$out/ui.xml'"
 adb shell input swipe 160 450 160 120 400; sleep 1; adb shell input swipe 160 450 160 120 400; sleep 2; shot 12-equalizer-bands
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+dump
 check "Equalizer band sliders show" "grep -q 'hertz band' '$out/ui.xml'"
 adb shell dumpsys media.audio_flinger > "$out/audio_flinger.txt" 2>&1 || true
 note "audio_flinger lines mentioning Equalizer: $(grep -ci equalizer "$out/audio_flinger.txt" || true)"
@@ -375,34 +375,32 @@ check "Automation screen opens" "grep -qi 'Wake up to music' '$out/ui.xml' && gr
 ui_tap_exact "Once" ; sleep 1
 ui_scroll_tap "Shuffle all" ; sleep 1
 adb shell input swipe 160 120 160 450 300 ; adb shell input swipe 160 120 160 450 300 ; sleep 1
-target=$(python3 - "$(adb shell date +%H:%M:%S | tr -d '\r')" <<'PY2'
-import sys
-h, m, s = map(int, sys.argv[1].split(":"))
-t = (h * 60 + m + 4) % 1440
-print("%02d:%02d" % (t // 60, t % 60))
-PY2
-)
+# The time is typed into the hour box only (the next full hour, minutes stay at 00); the emulator's clock is
+# then moved to just before it, the way a real wait would end.
+now_s=$(adb shell date +%s | tr -d '\r')
+target_s=$(( (now_s / 3600 + 1) * 3600 ))
+tz=$(adb shell date +%z | tr -d '\r')
+devtime() { # format epoch seconds $1 in the emulator's time zone with python format $2
+  python3 -c 'import sys, datetime as d; z=sys.argv[3]; o=(1 if z[0]=="+" else -1)*(int(z[1:3])*60+int(z[3:5])); print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(minutes=o))).strftime(sys.argv[2]))' "$1" "$2" "$tz"
+}
+target=$(devtime "$target_s" %H:%M)
 note "setting the wake-up time to $target (device clock $(adb shell date +%H:%M:%S | tr -d '\r'))"
 ui_tap_exact "Time" ; sleep 2
 ui_tap "Type the time" ; sleep 2 ; shot 30-time-input
 dump
-fields=$(python3 - "$out/ui.xml" <<'PY2'
+f=$(python3 - "$out/ui.xml" <<'PY2'
 import re, sys, xml.etree.ElementTree as ET
 for n in ET.parse(sys.argv[1]).getroot().iter("node"):
     if "EditText" in (n.get("class") or ""):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        print("%d,%d" % ((x1 + x2) // 2, (y1 + y2) // 2))
+        print("%d %d" % ((x1 + x2) // 2, (y1 + y2) // 2)); break
 PY2
 )
-i=0
-for f in $fields; do
-  [ $i -ge 2 ] && break
-  part=$(echo "$target" | cut -d: -f$((i+1)))
-  adb shell input tap ${f%,*} ${f#*,} ; sleep 1
-  adb shell input keyevent KEYCODE_MOVE_END ; for _ in 1 2 3; do adb shell input keyevent KEYCODE_DEL; adb shell input keyevent KEYCODE_FORWARD_DEL; done
-  adb shell input text "$part" ; sleep 1
-  i=$((i+1))
-done
+if [ -n "$f" ]; then
+  adb shell input tap $f ; sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END ; for _ in 1 2 3; do adb shell input keyevent KEYCODE_DEL; done
+  adb shell input text "${target%%:*}" ; sleep 1
+fi
 shot 31-time-typed
 ui_tap_exact "Set" ; sleep 3 ; shot 32-automation-set
 dump ; cp "$out/ui.xml" "$out/ui-automation.xml"
@@ -420,9 +418,15 @@ cp "$out/media_session.txt" "$out/media-session-stop-after-song.txt"
 check "Stop after this song pauses when the song ends" "[ $stopped = 1 ]"
 
 # Scheduled playback should start music again while the app sits in the background
-note "waiting up to 5 minutes for the wake-up time $target"
+adb shell settings put global auto_time 0
+jump=$(( target_s - 60 ))
+if ! adb shell cmd alarm set-time "${jump}000" >> "$log" 2>&1; then
+  adb root >/dev/null 2>&1 ; sleep 3 ; adb wait-for-device
+  adb shell date "$(devtime "$jump" %m%d%H%M%Y.%S)" >> "$log" 2>&1 || true
+fi
+note "moved the emulator clock to $(adb shell date +%H:%M:%S | tr -d '\r'); waiting up to 3 minutes for the wake-up time $target"
 fired=0
-for _ in $(seq 1 100); do
+for _ in $(seq 1 60); do
   if adb logcat -d -s SonaraAutomation:I | grep -q 'fired: started=true'; then fired=1; break; fi
   sleep 3
 done
@@ -481,13 +485,15 @@ ui_scroll_tap "Second Album" ; sleep 3
 ui_tap "Edit album" ; sleep 3 ; shot 38-edit-album
 dump
 check "The album editor opens" "grep -q 'Edit album' '$out/ui.xml' && grep -q 'Second Album' '$out/ui.xml'"
+ui_tap "Choose a picture" ; sleep 4 ; shot 39-photo-picker
+ui_tap_desc_prefix "Photo" || ui_tap "sonara-test-cover" || true
+sleep 4 ; shot 40-cover-chosen
+dump
+check "The chosen cover shows in the album editor" "grep -q 'New cover, 600 x 600' '$out/ui.xml'"
 ui_tap_field "Second Album" ; sleep 1
 adb shell input keyevent KEYCODE_MOVE_END
 for _ in $(seq 1 14); do adb shell input keyevent KEYCODE_DEL; done
 adb shell input text "Renamed%sAlbum" ; sleep 1
-ui_scroll_tap "Choose a picture" ; sleep 4 ; shot 39-photo-picker
-ui_tap_desc_prefix "Photo" || ui_tap "sonara-test-cover" || true
-sleep 4 ; shot 40-cover-chosen
 ui_scroll_tap "Save tags" ; sleep 3 ; shot 41-album-write-permission
 ui_tap_exact "Allow" ; sleep 8 ; shot 42-album-saved
 for _ in $(seq 1 15); do

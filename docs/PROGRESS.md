@@ -47,8 +47,18 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | Radio Browser stations, live playback | done | parser unit tested (broken stations skipped); emulator test plays a live station |
 | Downloads into Music/SONARA and the library | done | emulator test checks the file lands and Android's media store lists it |
 
+## Milestone 5: automation, more widgets, album editing
+| Area | Status | Notes |
+|---|---|---|
+| Wake-up music at a set time (days, once, source, gentle start) | M5_SCHEDULE | next-time maths unit tested, including daylight saving changes |
+| Stop after this song / after the queue | M5_STOP | stop rule unit tested |
+| Pause when headphones disconnect, play when they connect | built | headphone detection unit tested; connecting real headphones needs a phone |
+| App shortcuts and home screen shortcut buttons | M5_SHORTCUT | |
+| Five new widgets (large artwork, compact, minimal, recently played, favourites) | M5_WIDGETS | |
+| Album editing with cover pictures | M5_ALBUM | cover writing checked locally on MP3, Ogg, FLAC and M4A copies |
+
 ## Later milestones
-- In-app automation screen, more widget sizes, more online sources where a legitimate API exists
+- More online sources where a legitimate API exists
 
 ## Known gaps
 - Not yet tested on a physical phone.

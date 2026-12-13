@@ -8,7 +8,7 @@ SONARA is an Android music player for the songs saved on your phone. It is built
 
 Every push to `main` builds a signed APK and publishes it to the **latest** pre-release of this repository. Download `sonara-<version>-build<N>.apk` from there and install it. Emulator screenshots from the automated smoke test are attached to the same release.
 
-## What works today (milestones 1 to 4)
+## What works today (milestones 1 to 5)
 
 - **Library**: scans the phone's audio through Android's MediaStore (MP3, FLAC, WAV, AAC, M4A, OGG, OPUS and anything else Android can decode), with songs, albums, artists (featured artists split out), folders and genres. Sort by title, artist, album, length or date added. Rescans by itself when files change, skips short clips (adjustable), can hide folders, finds duplicates and albums without covers.
 - **Player** (Media3 / ExoPlayer): queue with play next, add to queue, remove, drag to reorder and clear; shuffle that keeps "play next" honest and avoids the same artist twice in a row; repeat off / all / one; speed 0.5x to 2x; skip silence; sleep timer with presets, custom time, "end of song" and a fade-out; resumes the last queue and position.
@@ -20,7 +20,7 @@ Every push to `main` builds a signed APK and publishes it to the **latest** pre-
 - **Stats**: listening time, plays, streaks, a daily chart and top songs, artists, albums and genres for 7 days, 30 days, this year or all time.
 - **Equalizer** (milestone 2): five-band curve mapped onto the phone's own equalizer, 12 presets (Flat, Bass boost, Treble boost, Vocal, Rock, Pop, Jazz, Classical, Hip-hop, Electronic, Acoustic, Night), saved custom curves, bass boost, surround (virtualizer) and loudness. Controls the phone doesn't support are marked "Not on this phone". Open it from Now Playing or Settings.
 - **Lyrics** (milestone 2): synced lyrics scroll with the song and you can tap a line to jump there; plain lyrics scroll freely. Read from, in order: lyrics you added, an `.lrc` or `.txt` file next to the song, lyrics stored inside the file (MP3 USLT/SYLT/TXXX, FLAC, Ogg and Opus comments, M4A), then LRCLIB if you allow it (off by default, or search once from the lyrics panel). When nothing is found SONARA says so instead of showing anything made up.
-- **Home screen widgets** (milestone 2): a 4x1 player bar and a 2x2 album art square with previous, play/pause and next. Play resumes the last queue even when the app is closed.
+- **Home screen widgets** (milestones 2 and 5): seven of them. A 4x1 player bar, a 2x2 album art square, a 4x3 large artwork player with elapsed time and a progress line, a 2x1 compact player, a 2x1 buttons-only minimal player, a 4x2 recently played list (tap a song to play it) and a 1x1 favourites shortcut. They follow the player as it changes. Play resumes the last queue even when the app is closed. Settings > Widgets shows live previews and an Add button for each.
 - **Crossfade and balance** (milestone 3): crossfade from 2 to 12 seconds with an equal-power curve, kept off between songs of the same album played in order unless you turn that off; left-right balance and mono audio. Settings > Playback.
 - **Tag editing** (milestone 3): change title, artist, album, album artist, genre, year and track number on one song or several at once, written into the file itself (MP3, FLAC, Ogg, Opus, M4A, WAV and more) after Android asks your permission. Each file is edited as a copy first and only copied back when the edit worked. Long-press a song and pick "Edit tags".
 - **SONARA Wrapped** (milestone 3): your year in story cards, built on the phone from SONARA's own play history: minutes, top songs, artists, albums and genres, your biggest month and busiest day, longest streak and the time of day you listen most. Share it as a picture. Open it from Stats.
@@ -29,11 +29,17 @@ Every push to `main` builds a signed APK and publishes it to the **latest** pre-
   - *Free downloads*: the most downloaded netlabel albums on the [Internet Archive](https://archive.org), Creative Commons licensed only, with the licence shown on every album and track. Play an album or download a track or the whole album.
   - *Radio*: live stations from [Radio Browser](https://www.radio-browser.info): most played, near you (your phone's region), by tag and by name. HLS and plain streams both play; live streams show LIVE instead of a seek bar.
   - Downloads go through Android's download manager into `Music/SONARA` and then show up in your library like any other song. Now Playing always says where a stream comes from and links to its page. Nothing is ever pulled from a source that hasn't offered it, and DRM is never touched.
+- **Automation** (milestone 5, Settings > Automation, or from the sleep timer):
+  - *Wake up to music*: start playing at a set time on the days you pick, or once. Play where you left off, shuffle everything, your favourites or a playlist, with an optional gentle start that rises to full volume over 30 seconds. Uses Android's alarm clock, so it fires on time and the phone shows it as your next alarm. Survives restarts and time zone changes. Android 12 and later asks you once to allow SONARA to set alarms.
+  - *Stop playback*: sleep timer, stop after this song, or stop after the queue ends.
+  - *Headphones and Bluetooth*: pause when they disconnect (on by default) and, if you want, start playing when they connect. Playing on connect works while SONARA is open or its notification is showing.
+  - *Shortcuts*: long-press the app icon for Shuffle all, Favorites, Resume and Search, or put any of the first three on the home screen as its own button.
+- **Album editing** (milestone 5): the pencil on an album page edits the album name, album artist, artist, genre and year of every song in it at once, and sets or removes the cover picture inside the files (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, DSF). Albums without a cover in Settings > Library open straight into this editor.
 - **Personalisation**: system / light / dark / AMOLED themes, 8 accent colours, artwork colours, compact lists, reduced motion.
 
 ## Planned next
 
-An in-app automation screen, more widget sizes and more online sources where a legitimate API exists. See [docs/PROGRESS.md](docs/PROGRESS.md).
+More online sources where a legitimate API exists, and whatever John picks next. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Tech
 
