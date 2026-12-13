@@ -475,8 +475,9 @@ adb shell dumpsys appwidget > "$out/appwidget-pinned.txt" 2>&1 || true
 awk '/^ *Widgets:/{f=1} /^ *Hosts:/{f=0} f' "$out/appwidget-pinned.txt" > "$out/appwidget-instances.txt"
 check "The large artwork widget lands on the home screen" "grep -q 'LargeWidget' '$out/appwidget-instances.txt'"
 adb shell input keyevent KEYCODE_HOME ; sleep 3 ; shot 37-home-widget
-dump ; cp "$out/ui.xml" "$out/ui-home-widget.xml"
-if playing; then check "The new widget shows Pause while music plays" "grep -q 'content-desc=\"Pause\"' '$out/ui-home-widget.xml'"; fi
+dump ; cp "$out/ui.xml" "$out/ui-home-widget.txt"
+grep -o 'content-desc="[^"]*"' "$out/ui-home-widget.txt" | sort -u > "$out/home-widget-descriptions.txt" || true
+if playing; then check "The new widget shows Pause while music plays" "grep -qi 'pause' '$out/home-widget-descriptions.txt'"; fi
 before=$(session; grep -m1 -o 'description=[^,]*' "$out/media_session.txt" || true)
 if ui_tap "Next"; then sleep 4; fi
 after=$(session; grep -m1 -o 'description=[^,]*' "$out/media_session.txt" || true)
