@@ -8,7 +8,7 @@ SONARA is an Android music player for the songs saved on your phone. It is built
 
 Every push to `main` builds a signed APK and publishes it to the **latest** pre-release of this repository. Download `sonara-<version>-build<N>.apk` from there and install it. Emulator screenshots from the automated smoke test are attached to the same release.
 
-## What works today (milestones 1 and 2)
+## What works today (milestones 1 to 3)
 
 - **Library**: scans the phone's audio through Android's MediaStore (MP3, FLAC, WAV, AAC, M4A, OGG, OPUS and anything else Android can decode), with songs, albums, artists (featured artists split out), folders and genres. Sort by title, artist, album, length or date added. Rescans by itself when files change, skips short clips (adjustable), can hide folders, finds duplicates and albums without covers.
 - **Player** (Media3 / ExoPlayer): queue with play next, add to queue, remove, drag to reorder and clear; shuffle that keeps "play next" honest and avoids the same artist twice in a row; repeat off / all / one; speed 0.5x to 2x; skip silence; sleep timer with presets, custom time, "end of song" and a fade-out; resumes the last queue and position.
@@ -21,15 +21,18 @@ Every push to `main` builds a signed APK and publishes it to the **latest** pre-
 - **Equalizer** (milestone 2): five-band curve mapped onto the phone's own equalizer, 12 presets (Flat, Bass boost, Treble boost, Vocal, Rock, Pop, Jazz, Classical, Hip-hop, Electronic, Acoustic, Night), saved custom curves, bass boost, surround (virtualizer) and loudness. Controls the phone doesn't support are marked "Not on this phone". Open it from Now Playing or Settings.
 - **Lyrics** (milestone 2): synced lyrics scroll with the song and you can tap a line to jump there; plain lyrics scroll freely. Read from, in order: lyrics you added, an `.lrc` or `.txt` file next to the song, lyrics stored inside the file (MP3 USLT/SYLT/TXXX, FLAC, Ogg and Opus comments, M4A), then LRCLIB if you allow it (off by default, or search once from the lyrics panel). When nothing is found SONARA says so instead of showing anything made up.
 - **Home screen widgets** (milestone 2): a 4x1 player bar and a 2x2 album art square with previous, play/pause and next. Play resumes the last queue even when the app is closed.
+- **Crossfade and balance** (milestone 3): crossfade from 2 to 12 seconds with an equal-power curve, kept off between songs of the same album played in order unless you turn that off; left-right balance and mono audio. Settings > Playback.
+- **Tag editing** (milestone 3): change title, artist, album, album artist, genre, year and track number on one song or several at once, written into the file itself (MP3, FLAC, Ogg, Opus, M4A, WAV and more) after Android asks your permission. Each file is edited as a copy first and only copied back when the edit worked. Long-press a song and pick "Edit tags".
+- **SONARA Wrapped** (milestone 3): your year in story cards, built on the phone from SONARA's own play history: minutes, top songs, artists, albums and genres, your biggest month and busiest day, longest streak and the time of day you listen most. Share it as a picture. Open it from Stats.
 - **Personalisation**: system / light / dark / AMOLED themes, 8 accent colours, artwork colours, compact lists, reduced motion.
 
 ## Planned next
 
-SONARA Wrapped, crossfade, editing tags, then online discovery through legitimate APIs only. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Online discovery and downloads through legitimate, authorised APIs only, an in-app automation screen and more widget sizes. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Tech
 
-Kotlin, Jetpack Compose (Material 3), Media3 (ExoPlayer + MediaSessionService), Room, DataStore. Minimum Android 7.0 (API 24), target Android 15 (API 35). Icons are [Ionicons](https://ionic.io/ionicons) (MIT) converted to vector drawables by `tools/ionicons_to_vector.py`.
+Kotlin, Jetpack Compose (Material 3), Media3 (ExoPlayer + MediaSessionService), Room, DataStore. Minimum Android 7.0 (API 24), target Android 15 (API 35). Icons are [Ionicons](https://ionic.io/ionicons) (MIT) converted to vector drawables by `tools/ionicons_to_vector.py`. Tag writing uses [jaudiotagger](https://bitbucket.org/ijabz/jaudiotagger) (LGPL 2.1, used unmodified as a library).
 
 ## Building
 

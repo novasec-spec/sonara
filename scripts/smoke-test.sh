@@ -27,6 +27,44 @@ PY
   note "could not find '$1' on screen"; return 1
 }
 session() { adb shell dumpsys media_session > "$out/media_session.txt"; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1; }
+ui_scroll_tap() { # scroll down until a node matching $1 shows, then tap it
+  for _ in 1 2 3 4 5 6 7 8; do
+    dump; if grep -qi "$1" "$out/ui.xml"; then ui_tap "$1"; return $?; fi
+    adb shell input swipe 160 500 160 200 400; sleep 1
+  done
+  note "could not find '$1' after scrolling"; return 1
+}
+ui_tap_field() { # tap the text box whose value matches $1
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+want = sys.argv[2].lower()
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if "EditText" in (n.get("class") or "") and want in (n.get("text") or "").lower():
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY2
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped text box '$1' at $xy"; return 0; fi
+  note "could not find text box '$1'"; return 1
+}
+ui_long_press() { # long-press the first node matching $1
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+want = sys.argv[2].lower()
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if want in ((n.get("text") or "") + "|" + (n.get("content-desc") or "")).lower():
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY2
+)
+  if [ -n "$xy" ]; then adb shell input swipe $xy $xy 900; note "long-pressed '$1' at $xy"; return 0; fi
+  note "could not find '$1' to long-press"; return 1
+}
 
 adb wait-for-device
 adb shell settings put global window_animation_scale 0
@@ -115,6 +153,56 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 # Milestone 2: home screen widgets are registered with Android
 adb shell dumpsys appwidget > "$out/appwidget.txt" 2>&1 || true
 check "Both home screen widgets are available" "grep -q 'widget.BarWidget' '$out/appwidget.txt' && grep -q 'widget.SquareWidget' '$out/appwidget.txt'"
+
+# Milestone 3: crossfade, balance and mono, tag editing, SONARA Wrapped
+ui_tap "Close player" ; sleep 2
+ui_tap "Settings" ; sleep 3
+ui_scroll_tap "6 s" ; sleep 2 ; shot 13-settings-crossfade
+dump
+check "Crossfade and balance settings show" "grep -q 'Keep albums seamless' '$out/ui.xml' && grep -q 'Centred' '$out/ui.xml'"
+ui_tap "Keep albums seamless" ; sleep 1   # turn it off so the test album's songs crossfade too
+ui_scroll_tap "Mono audio" ; sleep 2 ; shot 14-settings-mono
+session
+check "Music keeps playing with mono audio on" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
+note "waiting up to 90 s for the song to reach its last 6 seconds"
+cf=0
+for _ in $(seq 1 45); do
+  if adb logcat -d -s SonaraCrossfade:I | grep -q 'Crossfade finished'; then cf=1; break; fi
+  sleep 2
+done
+adb logcat -d -s SonaraCrossfade:I > "$out/crossfade-log.txt"
+check "Crossfade runs between two songs" "grep -q 'Crossfade started' '$out/crossfade-log.txt' && grep -q 'Crossfade finished' '$out/crossfade-log.txt'"
+session
+check "Playback continues on the next song after the crossfade" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
+
+# Tag editing on one of the test files
+ui_tap "Library" ; sleep 3
+ui_tap "Songs" ; sleep 2
+ui_long_press "Midday Hum" ; sleep 2 ; shot 15-song-menu
+ui_tap "Edit tags" ; sleep 3 ; shot 16-tag-editor
+dump
+check "Tag editor opens with the song's tags" "grep -q 'Save tags' '$out/ui.xml' && grep -q 'Midday Hum' '$out/ui.xml'"
+ui_tap_field "Midday Hum" ; sleep 1
+adb shell input keyevent KEYCODE_MOVE_END
+for _ in $(seq 1 14); do adb shell input keyevent KEYCODE_DEL; done
+adb shell input text "Edited%sHum" ; sleep 1
+ui_scroll_tap "Save tags" ; sleep 3 ; shot 17-write-permission
+ui_tap "Allow" ; sleep 8 ; shot 18-after-save
+ui_tap "Songs" ; sleep 2 ; dump
+check "Edited title shows in the library" "grep -q 'Edited Hum' '$out/ui.xml'"
+adb shell content query --uri content://media/external/audio/media --projection title:_display_name > "$out/mediastore.txt" 2>&1 || true
+check "Android's media store sees the new title" "grep -q 'title=Edited Hum' '$out/mediastore.txt'"
+
+# SONARA Wrapped
+ui_tap "Home" ; sleep 2
+ui_tap "Listening stats" ; sleep 3
+ui_tap "Wrapped" ; sleep 4 ; shot 19-wrapped
+dump
+check "SONARA Wrapped opens" "grep -q 'SONARA Wrapped' '$out/ui.xml'"
+check "Wrapped shows this year's listening" "grep -q 'minutes of music' '$out/ui.xml'"
+adb shell input swipe 280 350 40 350 300 ; sleep 2 ; shot 20-wrapped-page-2
+adb shell input keyevent KEYCODE_BACK ; sleep 1
+adb shell input keyevent KEYCODE_BACK ; sleep 1
 
 adb shell cmd statusbar expand-notifications; sleep 2; shot 07-notification
 adb shell cmd statusbar collapse

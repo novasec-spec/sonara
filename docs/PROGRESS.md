@@ -30,8 +30,15 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | LRCLIB lookups (opt-in), cached on the device | built | not exercised in CI (no network calls in tests) |
 | Home screen widgets (4x1 bar, 2x2 square) | built | emulator test confirms Android lists both; placing one and pressing its buttons still needs a phone check |
 
+## Milestone 3: crossfade, balance, tags, Wrapped
+| Area | Status | Notes |
+|---|---|---|
+| Crossfade 2 to 12 s, albums kept seamless | done | trigger rules and equal-power curve unit tested; emulator test runs a crossfade between two songs |
+| Left-right balance and mono audio | done | gain maths unit tested; emulator test checks music keeps playing in mono. Hearing the balance needs headphones on a phone |
+| Tag editing for one or many songs | done | rules unit tested; edits checked on MP3, Ogg, FLAC and M4A copies; emulator test renames a song through Android's permission prompt |
+| SONARA Wrapped with a share picture | done | year summary unit tested; emulator test opens it. Sharing the picture still needs a phone check |
+
 ## Later milestones
-- SONARA Wrapped, crossfade, tag editing, balance
 - Online discovery and downloads only through legitimate, authorised APIs
 
 ## Known gaps
