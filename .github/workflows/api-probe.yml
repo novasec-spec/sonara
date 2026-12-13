@@ -1,0 +1,36 @@
+name: API probe
+# Manual job that shows how the online music services answer, so SONARA's parsers match real data.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Audius
+        run: |
+          UA="SONARA/0.1 (Android music player)"
+          echo "== hosts"; curl -s -m 20 -A "$UA" https://api.audius.co | head -c 600; echo
+          echo "== trending"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1" | head -c 4000; echo
+          echo "== search"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/search?query=lofi&app_name=SONARA&limit=1" | head -c 1500; echo
+          id=$(curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1" | jq -r '.data[0].id')
+          echo "== stream headers for $id"; curl -s -m 20 -A "$UA" -o /dev/null -D - -L -r 0-1000 "https://api.audius.co/v1/tracks/$id/stream?app_name=SONARA" | grep -iE "^(HTTP|location|content-type|content-length)"
+          echo "== genres trending"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/tracks/trending?app_name=SONARA&limit=1&genre=Electronic&time=week" | jq -c '.data[0] | {id,title,genre,duration,is_streamable,is_downloadable,download,user:.user.name}'
+          echo "== playlists trending"; curl -s -m 20 -A "$UA" "https://api.audius.co/v1/playlists/trending?app_name=SONARA&limit=1" | head -c 1200; echo
+      - name: Radio Browser
+        run: |
+          UA="SONARA/0.1"
+          echo "== dns"; getent ahosts all.api.radio-browser.info | head; host -t SRV _api._tcp.radio-browser.info || true
+          echo "== top"; curl -s -m 20 -A "$UA" "https://de1.api.radio-browser.info/json/stations/topclick/1?hidebroken=true" | head -c 2500; echo
+          echo "== search"; curl -s -m 20 -A "$UA" "https://de1.api.radio-browser.info/json/stations/search?tag=jazz&limit=1&hidebroken=true&order=clickcount&reverse=true" | jq -c '.[0] | {stationuuid,name,url_resolved,favicon,tags,countrycode,codec,bitrate,hls,lastcheckok}'
+          echo "== kenya"; curl -s -m 20 -A "$UA" "https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/KE?limit=2&hidebroken=true&order=clickcount&reverse=true" | jq -c '.[] | {name,url_resolved,codec}'
+          echo "== tags"; curl -s -m 20 -A "$UA" "https://de1.api.radio-browser.info/json/tags?order=stationcount&reverse=true&limit=5&hidebroken=true" | head -c 600; echo
+      - name: Internet Archive
+        run: |
+          UA="SONARA/0.1"
+          q='collection:(netlabels) AND mediatype:(audio) AND licenseurl:*creativecommons*'
+          echo "== search"; curl -s -m 30 -A "$UA" -G "https://archive.org/advancedsearch.php" --data-urlencode "q=$q" -d "fl[]=identifier" -d "fl[]=title" -d "fl[]=creator" -d "fl[]=licenseurl" -d "fl[]=subject" -d "fl[]=downloads" -d "sort[]=downloads desc" -d rows=2 -d output=json | head -c 2000; echo
+          id=$(curl -s -m 30 -A "$UA" -G "https://archive.org/advancedsearch.php" --data-urlencode "q=$q" -d "fl[]=identifier" -d "sort[]=downloads desc" -d rows=1 -d output=json | jq -r '.response.docs[0].identifier')
+          echo "== metadata $id"; curl -s -m 30 -A "$UA" "https://archive.org/metadata/$id" | jq -c '{server, dir, metadata: (.metadata|{title,creator,licenseurl,date}), files: [.files[] | select(.format|test("MP3|Ogg|JPEG|PNG";"i")) | {name,format,title,track,length,creator,album}][0:6]}'
+          echo "== download headers"; f=$(curl -s -m 30 -A "$UA" "https://archive.org/metadata/$id" | jq -r '[.files[] | select(.format=="VBR MP3")][0].name'); curl -s -m 30 -A "$UA" -o /dev/null -D - -L -r 0-100 "https://archive.org/download/$id/$(jq -rn --arg f "$f" '$f|@uri')" | grep -iE "^(HTTP|location|content-type)"
+          echo "== scrape api"; curl -s -m 30 -A "$UA" -G "https://archive.org/services/search/v1/scrape" --data-urlencode "q=$q" -d "fields=identifier,title" -d count=100 | head -c 400; echo
