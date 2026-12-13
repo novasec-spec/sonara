@@ -60,6 +60,20 @@ ui_scroll_tap() { # scroll down until a node matching $1 shows, then tap it
   done
   note "could not find '$1' after scrolling"; return 1
 }
+ui_tap_exact() { # tap the first node whose whole text is $1
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if (n.get("text") or "").strip().lower() == sys.argv[2].lower():
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY2
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped exactly '$1' at $xy"; return 0; fi
+  note "could not find exactly '$1'"; return 1
+}
 ui_tap_field() { # tap the text box whose value matches $1
   dump
   local xy
@@ -185,10 +199,12 @@ ui_tap "Close player" ; sleep 2
 dump; cp "$out/ui.xml" "$out/ui-before-settings.xml"
 ui_tap "Settings" ; sleep 3
 ui_scroll_tap "6 s" ; sleep 2 ; shot 13-settings-crossfade
-dump
-check "Crossfade and balance settings show" "grep -q 'Keep albums seamless' '$out/ui.xml' && grep -q 'Centred' '$out/ui.xml'"
-ui_tap "Keep albums seamless" ; sleep 1   # turn it off so the test album's songs crossfade too
+sleep 1; dump
+check "Crossfade length can be picked" "grep -q 'over 6 seconds' '$out/ui.xml'"
+ui_scroll_tap "Keep albums seamless" ; sleep 1   # turn it off so the test album's songs crossfade too
 ui_scroll_tap "Mono audio" ; sleep 2 ; shot 14-settings-mono
+dump
+check "Balance and mono settings show" "grep -q 'Centred' '$out/ui.xml' && grep -q 'Mono audio' '$out/ui.xml'"
 session
 check "Music keeps playing with mono audio on" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
 # Start a fresh queue so there is always a next song to fade into
@@ -216,7 +232,7 @@ adb shell input keyevent KEYCODE_MOVE_END
 for _ in $(seq 1 14); do adb shell input keyevent KEYCODE_DEL; done
 adb shell input text "Edited%sHum" ; sleep 1
 ui_scroll_tap "Save tags" ; sleep 3 ; shot 17-write-permission
-ui_tap "Allow" ; sleep 8 ; shot 18-after-save
+ui_tap_exact "Allow" ; sleep 8 ; shot 18-after-save
 ui_tap "Songs" ; sleep 2 ; dump
 check "Edited title shows in the library" "grep -q 'Edited Hum' '$out/ui.xml'"
 adb shell content query --uri content://media/external/audio/media --projection title:_display_name > "$out/mediastore.txt" 2>&1 || true
