@@ -55,7 +55,7 @@ ui_tap "Albums" && sleep 2 && shot 03-library-albums
 ui_tap "Songs" && sleep 2
 ui_tap "Shuffle" ; sleep 4
 session
-check "Media session is playing" "grep -q 'state=PlaybackState {state=3' '$out/media_session.txt'"
+check "Media session is playing" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
 shot 04-mini-player
 
 adb shell dumpsys notification --noredact > "$out/notifications.txt"
@@ -68,19 +68,20 @@ note "track before next key: $before / after: $after"
 check "Media 'next' key changes track" "[ -n \"$after\" ] && [ \"$before\" != \"$after\" ]"
 
 adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2; session
-check "Media 'pause' key pauses" "grep -q 'state=PlaybackState {state=2' '$out/media_session.txt'"
+check "Media 'pause' key pauses" "grep -Eq 'state=PlaybackState \\{state=(PAUSED\\()?2' '$out/media_session.txt'"
+cp "$out/media_session.txt" "$out/media-session-paused.txt"
 adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 2
 
 # Open Now Playing by tapping the mini player's title area (left of its Pause button).
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
-y=$(python3 - "$out/ui.xml" <<'PY'
+xy=$(python3 - "$out/ui.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 for n in ET.parse(sys.argv[1]).getroot().iter("node"):
     if (n.get("content-desc") or "") == "Pause":
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))); print((y1 + y2) // 2); break
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))); print(x1 // 2, (y1 + y2) // 2); break
 PY
 )
-if [ -n "$y" ]; then adb shell input tap 300 "$y"; note "tapped mini player at y=$y"; fi
+if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped mini player at $xy"; fi
 sleep 3
 shot 05-now-playing
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
