@@ -110,6 +110,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-common:$media3")
+    // Some internet radio stations only stream as HLS playlists.
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
 
     val room = "2.7.1"
     implementation("androidx.room:room-runtime:$room")
@@ -122,4 +124,6 @@ dependencies {
     implementation("net.jthink:jaudiotagger:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Android ships org.json; plain JVM unit tests need a real copy to test the online parsers.
+    testImplementation("org.json:json:20240303")
 }

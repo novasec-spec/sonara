@@ -47,6 +47,8 @@ data class Settings(
     /** Left-right balance from -1 (left only) to 1 (right only). */
     val balance: Float = 0f,
     val monoAudio: Boolean = false,
+    /** Off by default: SONARA makes no network requests for music until the listener turns Discover on. */
+    val onlineEnabled: Boolean = false,
     val loaded: Boolean = false,
 )
 
@@ -77,6 +79,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val crossfadeAlbums = booleanPreferencesKey("crossfade_skip_albums")
         val balance = floatPreferencesKey("balance")
         val mono = booleanPreferencesKey("mono")
+        val online = booleanPreferencesKey("online_enabled")
         val qIds = stringPreferencesKey("q_ids")
         val qIndex = intPreferencesKey("q_index")
         val qPos = longPreferencesKey("q_pos")
@@ -109,6 +112,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             crossfadeSkipAlbums = p[K.crossfadeAlbums] ?: true,
             balance = (p[K.balance] ?: 0f).coerceIn(-1f, 1f),
             monoAudio = p[K.mono] ?: false,
+            onlineEnabled = p[K.online] ?: false,
             loaded = true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -142,6 +146,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             p[K.crossfadeAlbums] = n.crossfadeSkipAlbums
             p[K.balance] = n.balance.coerceIn(-1f, 1f)
             p[K.mono] = n.monoAudio
+            p[K.online] = n.onlineEnabled
         }
     }
 

@@ -132,6 +132,13 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         item { Line(Ion.timer, "Sleep timer", "Stop playback after a set time") { actions.sleepOpen = true } }
         item { Line(Ion.speed, "Playback speed", "Change the speed for the current queue") { actions.speedOpen = true } }
 
+        item { Group("Online") }
+        item {
+            Toggle(Ion.compass, "Discover online music",
+                "Browse and stream free music from Audius, Creative Commons albums from the Internet Archive, and internet radio. Off means SONARA stays fully offline.",
+                s.onlineEnabled) { v -> set { it.copy(onlineEnabled = v) } }
+        }
+
         item { Group("Lyrics") }
         item { Toggle(Ion.globe, "Look up lyrics online", "When a song has no lyrics of its own, ask LRCLIB, a free lyrics library. Sends the title, artist, album and length.", s.lyricsOnline) { v -> set { it.copy(lyricsOnline = v) } } }
         item { Line(Ion.refresh, "Clear downloaded lyrics", "Look songs up on LRCLIB again. Lyrics you added stay.") { app.scope.launch { app.lyrics.clearDownloaded(); actions.toast("Downloaded lyrics cleared") } } }
@@ -153,7 +160,15 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         item { Toggle(Ion.time, "Keep listening history", "Powers stats, Recently played and Most played. Stored only on this phone.", s.recordHistory) { v -> set { it.copy(recordHistory = v) } } }
         item { Line(Ion.trash, "Clear listening history", "Removes all plays and stats") { confirmClear = true } }
         item { Line(Ion.search, "Clear search history", "Removes recent searches") { app.userData.clearSearches(); actions.toast("Search history cleared") } }
-        item { Line(Ion.shield, "Your data", if (s.lyricsOnline) "No account. Library, playlists and stats stay on this phone. Only song titles go to LRCLIB, for lyrics." else "No account, and nothing is sent anywhere. Library, playlists and stats stay on this phone.") {} }
+        item {
+            val sent = listOfNotNull(
+                "what you search for in Discover goes to Audius, the Internet Archive or Radio Browser".takeIf { s.onlineEnabled },
+                "song titles go to LRCLIB, for lyrics".takeIf { s.lyricsOnline },
+            )
+            Line(Ion.shield, "Your data",
+                if (sent.isEmpty()) "No account, and nothing is sent anywhere. Library, playlists and stats stay on this phone."
+                else "No account. Library, playlists and stats stay on this phone. Only " + sent.joinToString(", and ") + ".") {}
+        }
 
         item { Group("About") }
         item {

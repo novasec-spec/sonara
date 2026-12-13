@@ -104,6 +104,54 @@ class ArtworkLoader(private val context: Context) {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
+    private val failedUrls = Collections.synchronizedSet(HashSet<String>())
+    private val netDir by lazy { java.io.File(context.cacheDir, "netart").apply { mkdirs() } }
+
+    fun cachedUrl(url: String?, size: ArtSize): Bitmap? = url?.let { cache.get("url:${size.name}:$it") }
+
+    /**
+     * Artwork for online tracks and stations. Downloaded once, kept in the app's cache folder
+     * (which Android may clear), and only ever fetched for things the listener chose to browse.
+     */
+    suspend fun loadUrl(url: String, size: ArtSize): Bitmap? {
+        val key = "url:${size.name}:$url"
+        cache.get(key)?.let { return it }
+        if (url in failedUrls || !url.startsWith("http")) return null
+        return withContext(Dispatchers.IO) {
+            gate.withPermit {
+                cache.get(key)?.let { return@withPermit it }
+                val file = java.io.File(netDir, Integer.toHexString(url.hashCode()) + "_" + url.length)
+                val bytes = if (file.exists()) runCatching { file.readBytes() }.getOrNull() else null
+                    ?: fetch(url)?.also { b -> runCatching { file.writeBytes(b) } }
+                val bmp = bytes?.let { decodeSampled(it, size.px) }
+                if (bmp == null) failedUrls.add(url) else cache.put(key, bmp)
+                bmp
+            }
+        }
+    }
+
+    private fun fetch(url: String): ByteArray? {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        return try {
+            c.connectTimeout = 8000
+            c.readTimeout = 10000
+            c.instanceFollowRedirects = true
+            c.setRequestProperty("User-Agent", "SONARA/${com.novasec.sonara.BuildConfig.VERSION_NAME} (Android music player)")
+            if (c.responseCode != 200) return null
+            if ((c.contentLengthLong) > 6_000_000) return null
+            c.inputStream.use { it.readBytes() }.takeIf { it.size in 1..6_000_000 }
+        } catch (_: Exception) {
+            null
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    suspend fun paletteUrl(url: String): Palette? {
+        val bmp = loadUrl(url, ArtSize.Medium) ?: return null
+        return withContext(Dispatchers.Default) { Palette.from(bmp).maximumColorCount(16).generate() }
+    }
+
     suspend fun palette(song: Song): Palette? {
         val bmp = load(song, ArtSize.Medium) ?: return null
         return withContext(Dispatchers.Default) { Palette.from(bmp).maximumColorCount(16).generate() }
@@ -129,12 +177,15 @@ fun Artwork(
     modifier: Modifier = Modifier,
     size: ArtSize = ArtSize.Small,
     shape: Shape = RoundedCornerShape(10.dp),
+    /** Artwork address for online tracks and stations, used when there is no [song]. */
+    url: String? = null,
 ) {
     val loader = LocalContext.current.container.artwork
-    val bitmap by produceState(initialValue = loader.cached(song, size), song?.albumId, song?.id, size) {
-        value = song?.let { loader.load(it, size) }
+    val netUrl = if (song == null) url else null
+    val bitmap by produceState(initialValue = loader.cached(song, size) ?: loader.cachedUrl(netUrl, size), song?.albumId, song?.id, size, netUrl) {
+        value = song?.let { loader.load(it, size) } ?: netUrl?.let { loader.loadUrl(it, size) }
     }
-    val brush = remember(song?.albumId) { placeholderBrush(song?.albumId ?: 7L) }
+    val brush = remember(song?.albumId, netUrl) { placeholderBrush(song?.albumId ?: (netUrl?.hashCode()?.toLong() ?: 7L)) }
     Box(modifier.clip(shape).background(brush), contentAlignment = Alignment.Center) {
         Crossfade(targetState = bitmap, animationSpec = tween(220), label = "art") { bmp ->
             if (bmp != null) {

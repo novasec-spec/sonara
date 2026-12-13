@@ -95,6 +95,9 @@ object Ion {
     val document = R.drawable.ion_document_text_outline
     val cloudDownload = R.drawable.ion_cloud_download_outline
     val globe = R.drawable.ion_globe_outline
+    val compass = R.drawable.ion_compass_outline
+    val compassFilled = R.drawable.ion_compass
+    val openLink = R.drawable.ion_open_outline
     val apps = R.drawable.ion_apps_outline
     val text = R.drawable.ion_text_outline
     val crossfade = R.drawable.ion_git_compare_outline

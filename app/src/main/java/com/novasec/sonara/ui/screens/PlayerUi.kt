@@ -2,6 +2,8 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.online.OnlineLogic
+import com.novasec.sonara.online.OnlineSource
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -147,7 +149,7 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Column {
             Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(song, Modifier.size(44.dp), shape = RoundedCornerShape(11.dp))
+                Artwork(song, Modifier.size(44.dp), shape = RoundedCornerShape(11.dp), url = st.artworkUrl)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song?.title ?: st.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -184,8 +186,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val density = LocalDensity.current
 
     // Colors drawn from the artwork
-    val palette by produceState<androidx.palette.graphics.Palette?>(null, song?.albumId, look.artworkColors) {
-        value = if (look.artworkColors && song != null) app.artwork.palette(song) else null
+    val onlineTrack = if (song == null) app.online.track(st.currentKey) else null
+    val artUrl = if (song == null) st.artworkUrl else null
+    val palette by produceState<androidx.palette.graphics.Palette?>(null, song?.albumId, artUrl, look.artworkColors) {
+        value = when {
+            !look.artworkColors -> null
+            song != null -> app.artwork.palette(song)
+            artUrl != null -> app.artwork.paletteUrl(artUrl)
+            else -> null
+        }
     }
     val tintTarget = palette?.let { p ->
         val sw = p.vibrantSwatch ?: p.dominantSwatch ?: p.mutedSwatch
@@ -212,8 +221,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             },
     ) {
         // Background: optional blurred artwork plus an artwork-coloured gradient
-        if (look.blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && song != null) {
-            Artwork(song, Modifier.fillMaxSize().blur(70.dp).graphicsLayer { alpha = if (look.dark) 0.45f else 0.3f }, size = ArtSize.Medium, shape = RoundedCornerShape(0.dp))
+        if (look.blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (song != null || artUrl != null)) {
+            Artwork(song, url = artUrl, modifier = Modifier.fillMaxSize().blur(70.dp).graphicsLayer { alpha = if (look.dark) 0.45f else 0.3f }, size = ArtSize.Medium, shape = RoundedCornerShape(0.dp))
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(bgTop.copy(alpha = 0.92f), scheme.background.copy(alpha = 0.96f), scheme.background))))
 
@@ -224,7 +233,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     Text("PLAYING FROM", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp, color = scheme.onSurfaceVariant)
                     Text(source.ifBlank { "Your library" }, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { song?.let { actions.songMenu(it, null) } }) { Ic(Ion.more, "More options") }
+                IconButton(onClick = {
+                    if (song != null) actions.songMenu(song, null) else onlineTrack?.let { actions.onlineMenu = it }
+                }) { Ic(Ion.more, "More options") }
             }
 
             var expandedArt by remember { mutableStateOf(false) }
@@ -240,18 +251,19 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 LyricsPanel(song, st.isPlaying, accent, Modifier.weight(1f).fillMaxWidth())
             } else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AnimatedContent(
-                    targetState = song,
+                    targetState = NowArt(st.currentKey, song, artUrl),
                     transitionSpec = {
                         if (look.reducedMotion) fadeIn(tween(150)) togetherWith fadeOut(tween(150))
                         else (slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(320)) + scaleIn(initialScale = 0.94f))
                             .togetherWith(slideOutHorizontally(tween(260)) { w -> if (forward) -w / 3 else w / 3 } + fadeOut(tween(200)))
                     },
-                    contentKey = { it?.id },
+                    contentKey = { it.key },
                     label = "artwork",
-                ) { s ->
+                ) { art ->
                     Artwork(
-                        s,
-                        Modifier
+                        art.song,
+                        url = art.url,
+                        modifier =                         Modifier
                             .padding(horizontal = artPad.dp)
                             .fillMaxWidth()
                             .aspectRatio(1f)
@@ -293,6 +305,18 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable(enabled = song != null) { song?.let { actions.open(Routes.artist(LibraryLogic.splitArtists(it.artist).first())) } },
                         )
+                        if (song == null && st.isOnline) {
+                            val ctx2 = LocalContext.current
+                            val line = listOfNotNull(
+                                (if (st.isLive) "Live from " else "Streaming from ") + (onlineTrack?.source?.label ?: "the internet"),
+                                OnlineLogic.licenseLabel(onlineTrack?.license)?.takeIf { onlineTrack?.source == OnlineSource.ARCHIVE },
+                            ).joinToString(" · ")
+                            Text(
+                                line, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant.copy(alpha = 0.8f), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(enabled = onlineTrack?.pageUrl != null) { onlineTrack?.pageUrl?.let { openWeb(ctx2, it) } },
+                            )
+                        }
                         if (song != null) {
                             Text(
                                 song.album, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant.copy(alpha = 0.8f), maxLines = 1,
@@ -301,12 +325,25 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                         }
                     }
                     val fav = song != null && song.id in favs
-                    IconButton(onClick = { song?.let { app.userData.toggleFavorite(it.id) } }) {
+                    if (song == null && onlineTrack?.canDownload == true) {
+                        val download = rememberDownloader()
+                        IconButton(onClick = { download(onlineTrack) }) {
+                            Ic(Ion.download, "Download", size = 26.dp, tint = scheme.onSurface)
+                        }
+                    } else if (song != null) IconButton(onClick = { app.userData.toggleFavorite(song.id) }) {
                         Ic(if (fav) Ion.heart else Ion.heartOutline, if (fav) "Remove from favorites" else "Add to favorites", size = 26.dp, tint = if (fav) accent else scheme.onSurface)
                     }
                 }
 
                 Spacer(Modifier.height(14.dp))
+                if (st.isLive) {
+                    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (st.isPlaying) Color(0xFFE5484D) else scheme.onSurfaceVariant))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (st.buffering) "Connecting…" else "LIVE", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.5.sp, color = scheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                } else {
                 val pos = rememberPosition(st.isPlaying)
                 var seeking by remember { mutableStateOf(false) }
                 var seekValue by remember { mutableFloatStateOf(0f) }
@@ -322,6 +359,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     Text(Format.duration(if (seeking) (seekValue * dur).toLong() else pos), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                     Spacer(Modifier.weight(1f))
                     Text(Format.duration(st.durationMs), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                }
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -384,7 +422,7 @@ fun QueueSheet(onDismiss: () -> Unit) {
     var dragging by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val remaining = (st.queue.size - st.currentIndex - 1).coerceAtLeast(0)
-    val remainingMs = st.queue.drop(st.currentIndex + 1).sumOf { lib.song(it)?.durationMs ?: 0L }
+    val remainingMs = st.queue.drop(st.currentIndex + 1).sumOf { e -> e.songId?.let { lib.song(it)?.durationMs } ?: e.durationMs }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(0.85f)) {
@@ -407,8 +445,8 @@ fun QueueSheet(onDismiss: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
-                itemsIndexed(st.queue, key = { i, id -> "$i-$id" }) { index, id ->
-                    val s = lib.song(id)
+                itemsIndexed(st.queue, key = { i, e -> "$i-${e.key}" }) { index, entry ->
+                    val s = entry.songId?.let { lib.song(it) }
                     val isCurrent = index == st.currentIndex
                     val isDragging = index == dragging
                     Row(
@@ -428,13 +466,13 @@ fun QueueSheet(onDismiss: () -> Unit) {
                             .padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Artwork(s, Modifier.size(44.dp), shape = RoundedCornerShape(9.dp))
+                        Artwork(s, Modifier.size(44.dp), shape = RoundedCornerShape(9.dp), url = entry.artworkUrl)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(s?.title ?: "Unavailable song", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            Text(s?.title ?: entry.title.ifBlank { "Unavailable song" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal)
-                            Text(s?.artist ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s?.artist ?: entry.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (!isCurrent) {
                             IconButton(onClick = { app.player.removeAt(index) }) { Ic(Ion.close, "Remove from queue", size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -458,5 +496,13 @@ fun QueueSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+private data class NowArt(val key: String?, val song: Song?, val url: String?)
+
+fun openWeb(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

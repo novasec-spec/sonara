@@ -9,6 +9,7 @@ import android.content.Context
 import com.novasec.sonara.data.EqRepository
 import com.novasec.sonara.data.LibraryRepository
 import com.novasec.sonara.data.LyricsRepository
+import com.novasec.sonara.data.OnlineRepository
 import com.novasec.sonara.data.SettingsRepository
 import com.novasec.sonara.data.TagEditor
 import com.novasec.sonara.data.UserDataRepository
@@ -40,7 +41,8 @@ class AppContainer(context: Context) {
     val artwork = ArtworkLoader(context)
     val lyrics = LyricsRepository(context)
     val tagEditor = TagEditor(context)
-    val player = PlayerConnection(context, library, scope)
+    val online = OnlineRepository(context, settings, library, scope)
+    val player = PlayerConnection(context, library, online, scope)
 
     init {
         // Load the library at start when access is already granted; otherwise the permission

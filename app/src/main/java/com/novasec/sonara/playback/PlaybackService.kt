@@ -11,7 +11,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -68,7 +71,14 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         app = applicationContext.container
         renderers = SonaraRenderersFactory(this)
+        // Online streams follow redirects across http and https (Audius and many radio stations do).
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent("SONARA/${com.novasec.sonara.BuildConfig.VERSION_NAME} (Android music player)")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
         player = ExoPlayer.Builder(this, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -135,7 +145,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             while (isActive) {
                 delay(5_000)
-                if (player.isPlaying) app.settings.savePosition(player.currentMediaItemIndex, player.currentPosition)
+                if (player.isPlaying) saveLocalPosition()
             }
         }
     }
@@ -217,7 +227,7 @@ class PlaybackService : MediaSessionService() {
                 if (trackedItem == null) startTracking(player.currentMediaItem)
             } else {
                 pauseTracking()
-                scope.launch { app.settings.savePosition(player.currentMediaItemIndex, player.currentPosition) }
+                scope.launch { saveLocalPosition() }
             }
         }
 
@@ -334,12 +344,26 @@ class PlaybackService : MediaSessionService() {
         scope.launch(Dispatchers.IO) { app.userData.recordPlay(event) }
     }
 
+    /** Saves where the current song is, counted among the songs on the phone only. */
+    private suspend fun saveLocalPosition() {
+        val cur = player.currentMediaItemIndex
+        val item = player.currentMediaItem ?: return
+        if (item.isOnline) return
+        val localIndex = (0..cur).count { player.getMediaItemAt(it).mediaId.toLongOrNull() != null } - 1
+        app.settings.savePosition(localIndex.coerceAtLeast(0), player.currentPosition)
+    }
+
+    /** Only songs on the phone are saved; online tracks and stations aren't brought back after a restart. */
     private fun snapshot(): SavedQueue {
-        val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() }
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        val cur = player.currentMediaItemIndex.coerceAtLeast(0)
+        val ids = items.mapNotNull { it.mediaId.toLongOrNull() }
+        val localIndex = items.take(cur + 1).count { it.mediaId.toLongOrNull() != null } - 1
+        val currentIsLocal = items.getOrNull(cur)?.mediaId?.toLongOrNull() != null
         return SavedQueue(
             songIds = ids,
-            index = player.currentMediaItemIndex.coerceAtLeast(0),
-            positionMs = player.currentPosition.coerceAtLeast(0),
+            index = localIndex.coerceAtLeast(0),
+            positionMs = if (currentIsLocal) player.currentPosition.coerceAtLeast(0) else 0L,
             shuffle = PlayerExtras.shuffle.value,
             repeatMode = player.repeatMode,
             speed = player.playbackParameters.speed,

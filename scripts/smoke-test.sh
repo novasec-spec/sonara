@@ -105,6 +105,44 @@ PY2
   note "could not find '$1' to long-press"; return 1
 }
 
+ui_tap_below() { # tap the first row under the line of text that starts with $1
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if (n.get("text") or "").lower().startswith(sys.argv[2].lower()):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print(380, y2 + 95); break
+PY2
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped the first row under '$1' at $xy"; return 0; fi
+  note "could not find '$1'"; return 1
+}
+ui_tap_desc_prefix() { # tap the first button whose description starts with $1
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if (n.get("content-desc") or "").startswith(sys.argv[2]) and not (n.get("text") or ""):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY2
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped button '$1...' at $xy"; return 0; fi
+  note "could not find a button starting '$1'"; return 1
+}
+wait_rows() { # wait up to $1 seconds for an online list to load (rows have a "More options" button)
+  for _ in $(seq 1 "$1"); do
+    dump
+    if [ "$(grep -o 'More options' "$out/ui.xml" | wc -l)" -ge 3 ]; then return 0; fi
+    if grep -q 'Try again' "$out/ui.xml"; then note "the list shows an error"; return 1; fi
+    sleep 1
+  done
+  return 1
+}
+
 adb wait-for-device
 adb shell settings put global window_animation_scale 0
 adb install -r -g "$dir"/sonara-*.apk >> "$log" 2>&1
@@ -248,6 +286,59 @@ check "Wrapped shows this year's listening" "grep -q 'minutes of music' '$out/ui
 adb shell input swipe 280 350 40 350 300 ; sleep 2 ; shot 20-wrapped-page-2
 adb shell input keyevent KEYCODE_BACK ; sleep 1
 adb shell input keyevent KEYCODE_BACK ; sleep 1
+
+# Milestone 4: Discover (Audius, Internet Archive, Radio Browser). Needs the emulator's internet.
+ui_tap "Discover" ; sleep 3 ; shot 21-discover-off
+dump
+check "Discover stays off until the listener turns it on" "grep -q 'Turn on Discover' '$out/ui.xml'"
+ui_tap "Turn on Discover" ; sleep 2
+wait_rows 40 ; shot 22-discover-audius
+check "Audius trending loads" "grep -q 'Trending this week' '$out/ui.xml' && [ \$(grep -o 'More options' '$out/ui.xml' | wc -l) -ge 3 ]"
+ui_tap_below "Trending this week" ; sleep 12
+session
+check "An Audius track streams" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt' && grep -q 'Audius' '$out/media_session.txt'"
+adb shell am start -n $pkg/.ui.MainActivity --ez com.novasec.sonara.OPEN_PLAYER true >/dev/null 2>&1 ; sleep 4 ; shot 23-now-playing-online
+dump
+check "Now Playing shows where the stream comes from" "grep -q 'Streaming from Audius' '$out/ui.xml'"
+ui_tap "Close player" ; sleep 2
+
+ui_tap_exact "Free downloads" ; sleep 2
+wait_rows 1 >/dev/null 2>&1
+for _ in $(seq 1 40); do dump; grep -q 'CC ' "$out/ui.xml" && break; grep -q 'Try again' "$out/ui.xml" && break; sleep 1; done
+shot 24-discover-archive
+check "Creative Commons albums load with their licences" "grep -q 'Most downloaded netlabel albums' '$out/ui.xml' && grep -q 'CC ' '$out/ui.xml'"
+ui_tap_below "Most downloaded netlabel albums" ; sleep 2
+for _ in $(seq 1 40); do dump; grep -q 'Download all' "$out/ui.xml" && break; grep -q 'Try again\|no playable audio' "$out/ui.xml" && break; sleep 1; done
+shot 25-archive-album
+check "An archive album opens with its licence and tracks" "grep -q 'Licence:' '$out/ui.xml' && grep -q 'Download all' '$out/ui.xml'"
+ui_tap_desc_prefix "Download " ; sleep 3 ; shot 26-download-started
+note "waiting up to 120 s for the download"
+dl=0
+for _ in $(seq 1 60); do
+  if adb shell ls /sdcard/Music/SONARA 2>/dev/null | grep -qi '\.\(mp3\|ogg\|flac\)'; then dl=1; break; fi
+  sleep 2
+done
+adb shell ls -l /sdcard/Music/SONARA > "$out/downloads.txt" 2>&1 || true
+check "The track downloads into Music/SONARA" "[ $dl = 1 ]"
+sleep 6
+adb shell content query --uri content://media/external/audio/media --projection _data > "$out/mediastore-dl.txt" 2>&1 || true
+check "Android's media store lists the download" "grep -q '/Music/SONARA/' '$out/mediastore-dl.txt'"
+ui_tap_exact "Play" ; sleep 12
+session
+check "An archive track streams" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
+adb shell input keyevent KEYCODE_BACK ; sleep 2
+
+ui_tap_exact "Radio" ; sleep 2
+wait_rows 40 ; shot 27-discover-radio
+check "Radio stations load" "grep -q 'Most played stations' '$out/ui.xml' && [ \$(grep -o 'More options' '$out/ui.xml' | wc -l) -ge 3 ]"
+ui_tap_below "Most played stations" ; sleep 15
+session
+check "A radio station plays live" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt' && grep -q 'Live radio' '$out/media_session.txt'"
+adb shell am start -n $pkg/.ui.MainActivity --ez com.novasec.sonara.OPEN_PLAYER true >/dev/null 2>&1 ; sleep 4 ; shot 28-now-playing-radio
+dump
+check "Now Playing shows a live station without a seek bar" "grep -q 'LIVE' '$out/ui.xml' && grep -q 'Live from Radio Browser' '$out/ui.xml'"
+ui_tap "Close player" ; sleep 2
+adb logcat -d -s SonaraOnline:* > "$out/online-log.txt" 2>&1 || true
 
 adb shell cmd statusbar expand-notifications; sleep 2; shot 07-notification
 adb shell cmd statusbar collapse

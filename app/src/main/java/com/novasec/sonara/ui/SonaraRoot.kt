@@ -71,6 +71,8 @@ import com.novasec.sonara.ui.components.Routes
 import com.novasec.sonara.ui.components.UiActions
 import com.novasec.sonara.ui.screens.AlbumScreen
 import com.novasec.sonara.ui.screens.ArtistScreen
+import com.novasec.sonara.ui.screens.ArchiveAlbumScreen
+import com.novasec.sonara.ui.screens.DiscoverScreen
 import com.novasec.sonara.ui.screens.DuplicatesScreen
 import com.novasec.sonara.ui.screens.EqualizerScreen
 import com.novasec.sonara.ui.screens.TagEditorScreen
@@ -101,6 +103,7 @@ private val BottomTabs = listOf(
     Tab(Routes.HOME, "Home", Ion.home, Ion.homeFilled),
     Tab(Routes.SEARCH, "Search", Ion.search, Ion.searchFilled),
     Tab(Routes.LIBRARY, "Library", Ion.library, Ion.libraryFilled),
+    Tab(Routes.DISCOVER, "Discover", Ion.compass, Ion.compassFilled),
     Tab(Routes.SETTINGS, "Settings", Ion.settings, Ion.settings),
 )
 
@@ -190,6 +193,8 @@ private fun MainShell(actions: UiActions) {
                 composable(Routes.SEARCH) { SearchScreen() }
                 composable(Routes.LIBRARY) { LibraryScreen() }
                 composable(Routes.SETTINGS) { SettingsScreen(onBack = null) }
+                composable(Routes.DISCOVER) { DiscoverScreen() }
+                composable("discover/archive/{id}") { e -> ArchiveAlbumScreen(Uri.decode(e.arguments?.getString("id") ?: ""), back) }
                 composable(Routes.STATS) { StatsScreen(back) }
                 composable(Routes.EXCLUDED) { ExcludedFoldersScreen(back) }
                 composable(Routes.DUPLICATES) { DuplicatesScreen(back) }

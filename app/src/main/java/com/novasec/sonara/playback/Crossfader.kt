@@ -75,6 +75,8 @@ class Crossfader(
         val cur = main.currentMediaItem ?: return
         val nextIndex = main.nextMediaItemIndex
         val next = if (nextIndex != C.INDEX_UNSET) main.getMediaItemAt(nextIndex) else null
+        // Streams and live radio change the plain way: reopening a stream for an overlap isn't reliable.
+        if (cur.isOnline || next?.isOnline == true) return
         val curSong = songOf(cur)
         val nextSong = songOf(next)
         val duration = main.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: curSong?.durationMs ?: 0L

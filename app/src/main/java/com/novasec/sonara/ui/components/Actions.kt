@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.novasec.sonara.container
 import com.novasec.sonara.data.Song
+import com.novasec.sonara.online.OnlineLogic
+import com.novasec.sonara.online.OnlineSource
+import com.novasec.sonara.online.OnlineTrack
 import com.novasec.sonara.playback.PlayerExtras
 import com.novasec.sonara.util.Format
 import kotlinx.coroutines.delay
@@ -72,6 +75,8 @@ object Routes {
     const val MISSING_ART = "tools/artwork"
     const val EQUALIZER = "sound/equalizer"
     const val WRAPPED = "stats/wrapped"
+    const val DISCOVER = "discover"
+    fun archive(id: String) = "discover/archive/${Uri.encode(id)}"
     fun tags(ids: List<Long>) = "tags/${ids.joinToString(",")}"
     fun album(id: Long) = "album/$id"
     fun artist(name: String) = "artist/${Uri.encode(name)}"
@@ -87,6 +92,7 @@ data class SongMenuRequest(val song: Song, val extra: MenuExtra?)
 @Stable
 class UiActions {
     var menu by mutableStateOf<SongMenuRequest?>(null)
+    var onlineMenu by mutableStateOf<OnlineTrack?>(null)
     var playlistPick by mutableStateOf<List<Song>?>(null)
     var info by mutableStateOf<Song?>(null)
     var sleepOpen by mutableStateOf(false)
@@ -121,6 +127,7 @@ fun shareSong(context: Context, song: Song) {
 @Composable
 fun ActionHost(actions: UiActions) {
     actions.menu?.let { req -> SongMenuSheet(req, actions) { actions.menu = null } }
+    actions.onlineMenu?.let { t -> OnlineMenuSheet(t, actions) { actions.onlineMenu = null } }
     actions.playlistPick?.let { songs -> AddToPlaylistDialog(songs, actions) { actions.playlistPick = null } }
     actions.info?.let { song -> SongInfoDialog(song) { actions.info = null } }
     if (actions.sleepOpen) SleepTimerSheet { actions.sleepOpen = false }
@@ -169,6 +176,44 @@ private fun SongMenuSheet(req: SongMenuRequest, actions: UiActions, onDismiss: (
             MenuItem(Ion.share, "Share") { onDismiss(); runCatching { shareSong(ctx, song) } }
             MenuItem(Ion.edit, "Edit tags") { onDismiss(); actions.open(Routes.tags(listOf(song.id))) }
             MenuItem(Ion.info, "Song info") { onDismiss(); actions.info = song }
+        }
+    }
+}
+
+/** Options for an online track or station. There is no favourite or playlist here: those hold songs on the phone. */
+@Composable
+private fun OnlineMenuSheet(track: OnlineTrack, actions: UiActions, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.container
+    val download = com.novasec.sonara.ui.screens.rememberDownloader()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(null, Modifier.size(56.dp), shape = RoundedCornerShape(12.dp), url = track.artworkUrl)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${track.artist} · ${track.source.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    OnlineLogic.licenseLabel(track.license)?.takeIf { track.source == OnlineSource.ARCHIVE }?.let {
+                        Text("Licence: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            MenuItem(Ion.playNext, "Play next") { app.player.playOnlineNext(listOf(track)); actions.toast("Plays next"); onDismiss() }
+            MenuItem(Ion.list, "Add to queue") { app.player.addOnlineToQueue(listOf(track)); actions.toast("Added to queue"); onDismiss() }
+            if (track.canDownload) {
+                MenuItem(Ion.download, "Download to your library") {
+                    onDismiss()
+                    download(track)
+                }
+            }
+            track.pageUrl?.let { url ->
+                MenuItem(Ion.openLink, "Open on ${track.source.label}") {
+                    onDismiss()
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
         }
     }
 }
