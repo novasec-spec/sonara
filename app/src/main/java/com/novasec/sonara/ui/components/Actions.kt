@@ -70,6 +70,7 @@ object Routes {
     const val EXCLUDED = "settings/folders"
     const val DUPLICATES = "tools/duplicates"
     const val MISSING_ART = "tools/artwork"
+    const val EQUALIZER = "sound/equalizer"
     fun album(id: Long) = "album/$id"
     fun artist(name: String) = "artist/${Uri.encode(name)}"
     fun folder(path: String) = "folder/${Uri.encode(path)}"

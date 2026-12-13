@@ -18,6 +18,7 @@ volume-high-outline headset-outline text-outline flame-outline calendar-outline 
 radio-outline layers-outline shield-checkmark-outline sunny-outline moon contrast-outline eye-off-outline
 remove-circle-outline grid-outline expand-outline contract-outline pulse-outline trophy-outline hourglass-outline
 musical-notes-outline cloud-offline-outline arrow-redo-outline save-outline download-outline
+options-outline document-text-outline cloud-download-outline globe-outline apps-outline
 """
 
 NS = '{http://www.w3.org/2000/svg}'

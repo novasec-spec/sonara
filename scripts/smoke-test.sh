@@ -88,7 +88,30 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.x
 check "Now Playing opens from the mini player" "grep -q 'Close player' '$out/ui.xml'"
 ui_tap "Queue" ; sleep 2 ; shot 06-queue
 adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Milestone 2: synced lyrics stored inside the test files
+ui_tap "Lyrics" ; sleep 4 ; shot 09-lyrics
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+cp "$out/ui.xml" "$out/ui-lyrics.xml"
+check "Lyrics from the song file show on Now Playing" "grep -q 'SONARA test lyric line' '$out/ui.xml' && grep -q 'Stored inside the song file' '$out/ui.xml'"
+
+# Milestone 2: equalizer, opened from Now Playing
+ui_tap "Equalizer" ; sleep 3 ; shot 10-equalizer
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+check "Equalizer screen opens" "grep -q 'Equalizer off' '$out/ui.xml' && grep -q 'hertz band' '$out/ui.xml'"
+ui_tap "Equalizer off" ; sleep 1
+ui_tap "Rock" ; sleep 2 ; shot 11-equalizer-rock
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+check "Equalizer turns on with a preset" "grep -q 'Equalizer on' '$out/ui.xml'"
+adb shell dumpsys media.audio_flinger > "$out/audio_flinger.txt" 2>&1 || true
+note "audio_flinger lines mentioning Equalizer: $(grep -ci equalizer "$out/audio_flinger.txt" || true)"
+session
+check "Music keeps playing with the equalizer on" "grep -Eq 'state=PlaybackState \\{state=(PLAYING\\()?3' '$out/media_session.txt'"
 adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# Milestone 2: home screen widgets are registered with Android
+adb shell dumpsys appwidget > "$out/appwidget.txt" 2>&1 || true
+check "Both home screen widgets are available" "grep -q 'widget.BarWidget' '$out/appwidget.txt' && grep -q 'widget.SquareWidget' '$out/appwidget.txt'"
 
 adb shell cmd statusbar expand-notifications; sleep 2; shot 07-notification
 adb shell cmd statusbar collapse

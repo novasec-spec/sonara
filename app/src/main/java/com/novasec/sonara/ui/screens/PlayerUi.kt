@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -177,6 +178,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
     val source by PlayerExtras.source.collectAsStateWithLifecycle()
     val sleepAt by PlayerExtras.sleepAt.collectAsStateWithLifecycle()
     val stopAfter by PlayerExtras.stopAfterCurrent.collectAsStateWithLifecycle()
+    val eqOn = app.eq.eq.collectAsStateWithLifecycle().value.enabled
     val song: Song? = st.currentId?.let { lib.song(it) }
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -226,6 +228,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             }
 
             var expandedArt by remember { mutableStateOf(false) }
+            var showLyrics by rememberSaveable { mutableStateOf(false) }
             val artPad by animateFloatAsState(if (expandedArt) 8f else 28f, label = "artpad")
             val scale by animateFloatAsState(if (st.isPlaying || look.reducedMotion) 1f else 0.9f, spring(dampingRatio = 0.7f), label = "scale")
             var swipe by remember { mutableFloatStateOf(0f) }
@@ -233,7 +236,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
             val forward = st.currentIndex >= lastIndex
             LaunchedEffect(st.currentIndex) { lastIndex = st.currentIndex }
 
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (showLyrics) {
+                LyricsPanel(song, st.isPlaying, accent, Modifier.weight(1f).fillMaxWidth())
+            } else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     targetState = song,
                     transitionSpec = {
@@ -353,8 +358,9 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                     TextButton(onClick = { actions.speedOpen = true }) {
                         Text(String.format(Locale.US, "%sx", trimSpeed(st.speed)), color = if (st.speed != 1f) accent else scheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
                     }
+                    IconButton(onClick = { showLyrics = !showLyrics }) { Ic(Ion.text, if (showLyrics) "Hide lyrics" else "Lyrics", tint = if (showLyrics) accent else scheme.onSurfaceVariant) }
+                    IconButton(onClick = { actions.open(Routes.EQUALIZER) }) { Ic(Ion.options, "Equalizer", tint = if (eqOn) accent else scheme.onSurfaceVariant) }
                     IconButton(onClick = { song?.let { actions.addToPlaylist(listOf(it)) } }) { Ic(Ion.addCircle, "Add to playlist", tint = scheme.onSurfaceVariant) }
-                    IconButton(onClick = { song?.let { actions.info = it } }) { Ic(Ion.info, "Song info", tint = scheme.onSurfaceVariant) }
                 }
             }
         }

@@ -119,11 +119,16 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         item { Line(Ion.person, "Your name", s.userName.ifBlank { "Used in the Home greeting" }) { naming = true } }
 
         item { Group("Playback") }
+        item { Line(Ion.options, "Equalizer", "Presets, bands, bass boost, surround and loudness") { actions.open(Routes.EQUALIZER) } }
         item { Toggle(Ion.redo, "Resume where you left off", "Restore the queue and position when SONARA opens", s.resumeLastSession) { v -> set { it.copy(resumeLastSession = v) } } }
         item { Toggle(Ion.volume, "Skip silence", "Jump over silent parts of tracks", s.skipSilence) { v -> set { it.copy(skipSilence = v) } } }
         item { Toggle(Ion.moon, "Fade out on sleep timer", "Lower the volume over the last 30 seconds", s.sleepFadeOut) { v -> set { it.copy(sleepFadeOut = v) } } }
         item { Line(Ion.timer, "Sleep timer", "Stop playback after a set time") { actions.sleepOpen = true } }
         item { Line(Ion.speed, "Playback speed", "Change the speed for the current queue") { actions.speedOpen = true } }
+
+        item { Group("Lyrics") }
+        item { Toggle(Ion.globe, "Look up lyrics online", "When a song has no lyrics of its own, ask LRCLIB, a free lyrics library. Sends the title, artist, album and length.", s.lyricsOnline) { v -> set { it.copy(lyricsOnline = v) } } }
+        item { Line(Ion.refresh, "Clear downloaded lyrics", "Look songs up on LRCLIB again. Lyrics you added stay.") { app.scope.launch { app.lyrics.clearDownloaded(); actions.toast("Downloaded lyrics cleared") } } }
 
         item { Group("Library") }
         item {
@@ -142,7 +147,7 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         item { Toggle(Ion.time, "Keep listening history", "Powers stats, Recently played and Most played. Stored only on this phone.", s.recordHistory) { v -> set { it.copy(recordHistory = v) } } }
         item { Line(Ion.trash, "Clear listening history", "Removes all plays and stats") { confirmClear = true } }
         item { Line(Ion.search, "Clear search history", "Removes recent searches") { app.userData.clearSearches(); actions.toast("Search history cleared") } }
-        item { Line(Ion.shield, "Your data", "SONARA has no account and sends nothing anywhere. Library, playlists and stats stay on this phone.") {} }
+        item { Line(Ion.shield, "Your data", if (s.lyricsOnline) "No account. Library, playlists and stats stay on this phone. Only song titles go to LRCLIB, for lyrics." else "No account, and nothing is sent anywhere. Library, playlists and stats stay on this phone.") {} }
 
         item { Group("About") }
         item {

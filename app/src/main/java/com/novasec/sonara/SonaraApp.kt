@@ -6,7 +6,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import android.content.Context
+import com.novasec.sonara.data.EqRepository
 import com.novasec.sonara.data.LibraryRepository
+import com.novasec.sonara.data.LyricsRepository
 import com.novasec.sonara.data.SettingsRepository
 import com.novasec.sonara.data.UserDataRepository
 import com.novasec.sonara.data.db.SonaraDatabase
@@ -30,10 +32,12 @@ class SonaraApp : Application() {
 class AppContainer(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = SettingsRepository(context, scope)
+    val eq = EqRepository(context, scope)
     val db = SonaraDatabase.create(context)
     val library = LibraryRepository(context, settings, scope)
     val userData = UserDataRepository(db, scope)
     val artwork = ArtworkLoader(context)
+    val lyrics = LyricsRepository(context)
     val player = PlayerConnection(context, library, scope)
 
     init {

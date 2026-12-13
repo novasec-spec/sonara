@@ -91,6 +91,12 @@ object Ion {
     val redo = R.drawable.ion_arrow_redo_outline
     val save = R.drawable.ion_save_outline
     val download = R.drawable.ion_download_outline
+    val options = R.drawable.ion_options_outline
+    val document = R.drawable.ion_document_text_outline
+    val cloudDownload = R.drawable.ion_cloud_download_outline
+    val globe = R.drawable.ion_globe_outline
+    val apps = R.drawable.ion_apps_outline
+    val text = R.drawable.ion_text_outline
 }
 
 @Composable

@@ -38,6 +38,8 @@ data class Settings(
     val songSortDesc: Boolean = false,
     val showStatsOnHome: Boolean = true,
     val sleepFadeOut: Boolean = true,
+    /** Off by default: SONARA only looks lyrics up on LRCLIB after the listener allows it. */
+    val lyricsOnline: Boolean = false,
     val loaded: Boolean = false,
 )
 
@@ -63,6 +65,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val sortDesc = booleanPreferencesKey("sort_desc")
         val statsHome = booleanPreferencesKey("stats_home")
         val sleepFade = booleanPreferencesKey("sleep_fade")
+        val lyricsOnline = booleanPreferencesKey("lyrics_online")
         val qIds = stringPreferencesKey("q_ids")
         val qIndex = intPreferencesKey("q_index")
         val qPos = longPreferencesKey("q_pos")
@@ -90,6 +93,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             songSortDesc = p[K.sortDesc] ?: false,
             showStatsOnHome = p[K.statsHome] ?: true,
             sleepFadeOut = p[K.sleepFade] ?: true,
+            lyricsOnline = p[K.lyricsOnline] ?: false,
             loaded = true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -118,6 +122,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             p[K.sortDesc] = n.songSortDesc
             p[K.statsHome] = n.showStatsOnHome
             p[K.sleepFade] = n.sleepFadeOut
+            p[K.lyricsOnline] = n.lyricsOnline
         }
     }
 

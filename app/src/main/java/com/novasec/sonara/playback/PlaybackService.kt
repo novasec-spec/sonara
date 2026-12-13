@@ -2,6 +2,8 @@ package com.novasec.sonara.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioManager
+import android.media.audiofx.AudioEffect
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -22,6 +24,9 @@ import com.novasec.sonara.data.SavedQueue
 import com.novasec.sonara.data.db.PlayEvent
 import com.novasec.sonara.ui.MainActivity
 import com.novasec.sonara.util.StatsLogic
+import com.novasec.sonara.ui.components.ArtSize
+import com.novasec.sonara.widget.SonaraWidgets
+import com.novasec.sonara.widget.WidgetInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,6 +53,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var app: AppContainer
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveJob: Job? = null
+    private var effects: AudioEffects? = null
 
     // Listening-time tracking for the current item
     private var trackedItem: MediaItem? = null
@@ -69,6 +75,10 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged or Bluetooth drops
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        // A session id of our own lets the equalizer attach before the first song plays.
+        runCatching { (getSystemService(AUDIO_SERVICE) as AudioManager).generateAudioSessionId() }
+            .getOrNull()?.takeIf { it > 0 }?.let { player.audioSessionId = it }
+        attachEffects(player.audioSessionId)
 
         val openIntent = Intent(this, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
@@ -90,6 +100,7 @@ class PlaybackService : MediaSessionService() {
         )
 
         player.addListener(listener)
+        player.addListener(widgetListener)
 
         scope.launch { restoreSession() }
         scope.launch {
@@ -98,6 +109,7 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             PlayerExtras.stopAfterCurrent.collect { player.pauseAtEndOfMediaItems = it }
         }
+        scope.launch { app.eq.eq.collect { effects?.apply(it) } }
         scope.launch { runSleepTimer() }
         scope.launch {
             PlayerExtras.shuffle.collect { scheduleQueueSave() }
@@ -122,6 +134,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         commitListen()
+        detachEffects()
+        runCatching { SonaraWidgets.update(this, SonaraWidgets.load(this)) } // show paused
         val p = player
         if (p.mediaItemCount > 0) {
             val q = snapshot()
@@ -137,7 +151,47 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
+    private fun attachEffects(sessionId: Int) {
+        detachEffects()
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) return
+        val fx = AudioEffects(sessionId)
+        effects = fx
+        PlayerExtras.effects.value = fx.support
+        fx.apply(app.eq.eq.value)
+        // Tells system-wide sound apps (e.g. Dolby, Wavelet) about this session, as Android recommends.
+        runCatching {
+            sendBroadcast(
+                Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                    .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC),
+            )
+        }
+        effectsSession = sessionId
+    }
+
+    private var effectsSession = 0
+
+    private fun detachEffects() {
+        effects?.release()
+        effects = null
+        if (effectsSession > 0) {
+            runCatching {
+                sendBroadcast(
+                    Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+                        .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, effectsSession)
+                        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName),
+                )
+            }
+            effectsSession = 0
+        }
+    }
+
     private val listener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (audioSessionId != effectsSession) attachEffects(audioSessionId)
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 playingSince = SystemClock.elapsedRealtime()
@@ -174,6 +228,48 @@ class PlaybackService : MediaSessionService() {
             if (shuffleModeEnabled) {
                 player.shuffleModeEnabled = false
                 QueueOps.setShuffle(player, !PlayerExtras.shuffle.value, app.library.library.value)
+            }
+        }
+    }
+
+    // Home screen widgets follow the player: song, artist, art and play/pause.
+    private var widgetArtId = -1L
+
+    private val widgetListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_MEDIA_METADATA_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED,
+                )
+            ) refreshWidgets()
+        }
+    }
+
+    private fun refreshWidgets() {
+        val item = player.currentMediaItem
+        val id = item?.mediaId?.toLongOrNull() ?: -1L
+        val song = if (id >= 0) app.library.library.value.song(id) else null
+        val md = item?.mediaMetadata
+        val info = WidgetInfo(
+            songId = id,
+            title = song?.title ?: md?.title?.toString(),
+            artist = song?.artist ?: md?.artist?.toString(),
+            playing = player.isPlaying,
+            hasQueue = player.mediaItemCount > 0,
+        )
+        SonaraWidgets.save(this, info)
+        if (!SonaraWidgets.hasWidgets(this)) return
+        SonaraWidgets.update(this, info)
+        if (song != null && id != widgetArtId) {
+            widgetArtId = id
+            scope.launch {
+                val bmp = runCatching { app.artwork.load(song, ArtSize.Small) }.getOrNull()
+                SonaraWidgets.setArt(id, bmp)
+                if (player.currentMediaItem?.mediaId?.toLongOrNull() == id) {
+                    SonaraWidgets.update(this@PlaybackService, info.copy(playing = player.isPlaying))
+                }
             }
         }
     }

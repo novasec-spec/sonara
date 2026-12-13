@@ -21,4 +21,7 @@ object PlayerExtras {
 
     /** Where the queue came from, for the "Playing from" line. */
     val source = MutableStateFlow("")
+
+    /** Which sound effects the phone offers, published by [PlaybackService] once attached. */
+    val effects = MutableStateFlow(EffectSupport())
 }

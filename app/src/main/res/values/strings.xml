@@ -4,4 +4,14 @@
     <string name="tagline">Your music. Your world. Your sound.</string>
     <string name="tile_label">SONARA</string>
     <string name="notification_channel">Now playing</string>
+    <string name="widget_idle_title">SONARA</string>
+    <string name="widget_idle_subtitle">Tap play to pick up where you left off</string>
+    <string name="widget_previous">Previous</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_bar_label">SONARA player bar</string>
+    <string name="widget_square_label">SONARA now playing</string>
+    <string name="widget_bar_description">Song, artist and playback controls in one row</string>
+    <string name="widget_square_description">Album art with playback controls</string>
 </resources>
