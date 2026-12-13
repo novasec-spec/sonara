@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ionicons (MIT) converted by tools/ionicons_to_vector.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+  <path android:pathData="M48 320h64l64-256 64 384 64-224 32 96h64" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M400,320a32,32 0 1,0 64,0a32,32 0 1,0 -64,0z" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

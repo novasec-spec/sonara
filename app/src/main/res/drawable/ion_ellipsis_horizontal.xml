@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ionicons (MIT) converted by tools/ionicons_to_vector.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+  <path android:pathData="M208,256a48,48 0 1,0 96,0a48,48 0 1,0 -96,0z" android:fillColor="#FF000000"/>
+  <path android:pathData="M368,256a48,48 0 1,0 96,0a48,48 0 1,0 -96,0z" android:fillColor="#FF000000"/>
+  <path android:pathData="M48,256a48,48 0 1,0 96,0a48,48 0 1,0 -96,0z" android:fillColor="#FF000000"/>
+</vector>

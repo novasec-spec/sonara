@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SONARA</string>
+    <string name="tagline">Your music. Your world. Your sound.</string>
+    <string name="tile_label">SONARA</string>
+    <string name="notification_channel">Now playing</string>
+</resources>

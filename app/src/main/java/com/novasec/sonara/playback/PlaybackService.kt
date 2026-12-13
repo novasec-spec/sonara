@@ -1,0 +1,317 @@
+package com.novasec.sonara.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.novasec.sonara.AppContainer
+import com.novasec.sonara.R
+import com.novasec.sonara.container
+import com.novasec.sonara.data.SavedQueue
+import com.novasec.sonara.data.db.PlayEvent
+import com.novasec.sonara.ui.MainActivity
+import com.novasec.sonara.util.StatsLogic
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Owns the ExoPlayer and the MediaSession. Media3 turns the session into the lock-screen,
+ * notification-shade, Bluetooth and headset controls, and keeps the service in the
+ * foreground while music plays, so playback continues with the screen off or the app closed.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaSessionService() {
+
+    private var session: MediaSession? = null
+    private lateinit var player: ExoPlayer
+    private lateinit var app: AppContainer
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var saveJob: Job? = null
+
+    // Listening-time tracking for the current item
+    private var trackedItem: MediaItem? = null
+    private var trackedStartWall = 0L
+    private var accumulatedMs = 0L
+    private var playingSince = -1L
+
+    override fun onCreate() {
+        super.onCreate()
+        app = applicationContext.container
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                /* handleAudioFocus = */ true, // pauses for calls and other apps, ducks for short sounds
+            )
+            .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged or Bluetooth drops
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+
+        val openIntent = Intent(this, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val sessionActivity = PendingIntent.getActivity(
+            this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        session = MediaSession.Builder(this, player)
+            .setSessionActivity(sessionActivity)
+            .setCallback(SessionCallback())
+            .build()
+
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setChannelName(R.string.notification_channel)
+                .build()
+                .also { it.setSmallIcon(R.drawable.ic_stat_sonara) },
+        )
+
+        player.addListener(listener)
+
+        scope.launch { restoreSession() }
+        scope.launch {
+            app.settings.settings.map { it.skipSilence }.distinctUntilChanged().collect { player.skipSilenceEnabled = it }
+        }
+        scope.launch {
+            PlayerExtras.stopAfterCurrent.collect { player.pauseAtEndOfMediaItems = it }
+        }
+        scope.launch { runSleepTimer() }
+        scope.launch {
+            PlayerExtras.shuffle.collect { scheduleQueueSave() }
+        }
+        scope.launch {
+            while (isActive) {
+                delay(5_000)
+                if (player.isPlaying) app.settings.savePosition(player.currentMediaItemIndex, player.currentPosition)
+            }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep playing when the app is swiped away; stop the service only if nothing is playing.
+        val p = session?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0 || p.playbackState == Player.STATE_ENDED) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        commitListen()
+        val p = player
+        if (p.mediaItemCount > 0) {
+            val q = snapshot()
+            // Best effort: write the final position synchronously-ish before the scope dies.
+            kotlinx.coroutines.runBlocking { app.settings.saveQueue(q) }
+        }
+        session?.run {
+            player.release()
+            release()
+        }
+        session = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                playingSince = SystemClock.elapsedRealtime()
+                if (trackedItem == null) startTracking(player.currentMediaItem)
+            } else {
+                pauseTracking()
+                scope.launch { app.settings.savePosition(player.currentMediaItemIndex, player.currentPosition) }
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            commitListen()
+            startTracking(mediaItem)
+            if (player.isPlaying) playingSince = SystemClock.elapsedRealtime()
+            scheduleQueueSave()
+        }
+
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) scheduleQueueSave()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) = scheduleQueueSave()
+
+        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) = scheduleQueueSave()
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                PlayerExtras.stopAfterCurrent.value = false
+            }
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            // SONARA shuffles by reordering the queue; an external shuffle request maps onto that.
+            if (shuffleModeEnabled) {
+                player.shuffleModeEnabled = false
+                QueueOps.setShuffle(player, !PlayerExtras.shuffle.value, app.library.library.value)
+            }
+        }
+    }
+
+    private fun startTracking(item: MediaItem?) {
+        trackedItem = item
+        trackedStartWall = System.currentTimeMillis()
+        accumulatedMs = 0
+        playingSince = if (player.isPlaying) SystemClock.elapsedRealtime() else -1L
+    }
+
+    private fun pauseTracking() {
+        if (playingSince >= 0) {
+            accumulatedMs += SystemClock.elapsedRealtime() - playingSince
+            playingSince = -1
+        }
+    }
+
+    /** Records how long the last item was heard. Stored only on this device, and only if history is on. */
+    private fun commitListen() {
+        pauseTracking()
+        val item = trackedItem ?: return
+        val ms = accumulatedMs
+        trackedItem = null
+        accumulatedMs = 0
+        if (ms < 5_000) return
+        val id = item.mediaId.toLongOrNull() ?: return
+        if (!app.settings.settings.value.recordHistory) return
+        val song = app.library.library.value.song(id)
+        val md = item.mediaMetadata
+        val duration = song?.durationMs ?: (md.durationMs ?: 0L)
+        val event = PlayEvent(
+            songId = id,
+            title = song?.title ?: md.title?.toString() ?: "",
+            artist = song?.artist ?: md.artist?.toString() ?: "",
+            album = song?.album ?: md.albumTitle?.toString() ?: "",
+            albumId = song?.albumId ?: 0L,
+            genre = song?.genre ?: md.genre?.toString(),
+            startedAt = trackedStartWall,
+            listenedMs = ms,
+            counted = StatsLogic.countsAsPlay(ms, duration),
+        )
+        scope.launch(Dispatchers.IO) { app.userData.recordPlay(event) }
+    }
+
+    private fun snapshot(): SavedQueue {
+        val ids = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() }
+        return SavedQueue(
+            songIds = ids,
+            index = player.currentMediaItemIndex.coerceAtLeast(0),
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            shuffle = PlayerExtras.shuffle.value,
+            repeatMode = player.repeatMode,
+            speed = player.playbackParameters.speed,
+        )
+    }
+
+    private fun scheduleQueueSave() {
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(800)
+            if (player.mediaItemCount > 0) app.settings.saveQueue(snapshot())
+        }
+    }
+
+    private suspend fun restoreSession() {
+        val settings = app.settings.current()
+        if (!settings.resumeLastSession) return
+        val saved = app.settings.loadQueue() ?: return
+        val lib = app.library.ensureLoaded()
+        if (player.mediaItemCount > 0) return // something started playing meanwhile
+        val songs = saved.songIds.mapNotNull { lib.song(it) }
+        if (songs.isEmpty()) return
+        val currentId = saved.songIds.getOrNull(saved.index)
+        val index = songs.indexOfFirst { it.id == currentId }.let { if (it < 0) 0 else it }
+        val pos = if (index >= 0 && songs[index].id == currentId) saved.positionMs else 0L
+        player.setMediaItems(songs.map { it.toMediaItem() }, index, pos)
+        player.repeatMode = saved.repeatMode
+        player.setPlaybackSpeed(saved.speed.coerceIn(0.25f, 3f))
+        PlayerExtras.shuffle.value = saved.shuffle
+        PlayerExtras.orderBeforeShuffle = songs.map { it.id }
+        // Not prepared on purpose: nothing plays, and no notification shows, until the listener presses play.
+    }
+
+    private suspend fun runSleepTimer() {
+        PlayerExtras.sleepAt.collectLatest { target ->
+            if (target == null) {
+                player.volume = 1f
+                return@collectLatest
+            }
+            while (true) {
+                val remaining = target - System.currentTimeMillis()
+                if (remaining <= 0) {
+                    player.pause()
+                    player.volume = 1f
+                    PlayerExtras.sleepAt.value = null
+                    break
+                }
+                if (app.settings.settings.value.sleepFadeOut && remaining < FADE_MS) {
+                    player.volume = (remaining.toFloat() / FADE_MS).coerceIn(0.05f, 1f)
+                } else if (player.volume != 1f) {
+                    player.volume = 1f
+                }
+                delay(if (remaining < FADE_MS) 250 else 1000)
+            }
+        }
+    }
+
+    private inner class SessionCallback : MediaSession.Callback {
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val lib = app.library.library.value
+            return Futures.immediateFuture(mediaItems.map { it.withPlayableUri { id -> lib.song(id) } }.toMutableList())
+        }
+
+        /** Lets Bluetooth headsets and system media controls resume the last session after a restart. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val saved = app.settings.loadQueue()
+            val lib = app.library.ensureLoaded()
+            val songs = saved?.songIds?.mapNotNull { lib.song(it) }.orEmpty()
+            if (saved == null || songs.isEmpty()) {
+                val fallback = lib.songs.take(200)
+                MediaSession.MediaItemsWithStartPosition(fallback.map { it.toMediaItem() }, 0, 0L)
+            } else {
+                val currentId = saved.songIds.getOrNull(saved.index)
+                val index = songs.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+                MediaSession.MediaItemsWithStartPosition(songs.map { it.toMediaItem() }, index, saved.positionMs)
+            }
+        }
+    }
+
+    companion object {
+        private const val FADE_MS = 30_000L
+    }
+}

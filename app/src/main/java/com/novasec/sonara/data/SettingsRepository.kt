@@ -1,0 +1,148 @@
+package com.novasec.sonara.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "sonara_settings")
+
+data class Settings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accent: Int = 0,
+    val artworkColors: Boolean = true,
+    val blurBackground: Boolean = true,
+    val reducedMotion: Boolean = false,
+    val compactLists: Boolean = false,
+    val userName: String = "",
+    val minDurationSec: Int = 30,
+    val includeNonMusic: Boolean = false,
+    val excludedFolders: Set<String> = emptySet(),
+    val resumeLastSession: Boolean = true,
+    val skipSilence: Boolean = false,
+    val recordHistory: Boolean = true,
+    val songSort: SongSort = SongSort.TITLE,
+    val songSortDesc: Boolean = false,
+    val showStatsOnHome: Boolean = true,
+    val sleepFadeOut: Boolean = true,
+    val loaded: Boolean = false,
+)
+
+/** Saved playback session, so SONARA can pick up where the listener left off. */
+data class SavedQueue(val songIds: List<Long>, val index: Int, val positionMs: Long, val shuffle: Boolean, val repeatMode: Int, val speed: Float)
+
+class SettingsRepository(private val context: Context, scope: CoroutineScope) {
+    private object K {
+        val theme = stringPreferencesKey("theme")
+        val accent = intPreferencesKey("accent")
+        val artworkColors = booleanPreferencesKey("artwork_colors")
+        val blur = booleanPreferencesKey("blur")
+        val reducedMotion = booleanPreferencesKey("reduced_motion")
+        val compact = booleanPreferencesKey("compact")
+        val userName = stringPreferencesKey("user_name")
+        val minDuration = intPreferencesKey("min_duration")
+        val nonMusic = booleanPreferencesKey("non_music")
+        val excluded = stringSetPreferencesKey("excluded")
+        val resume = booleanPreferencesKey("resume")
+        val skipSilence = booleanPreferencesKey("skip_silence")
+        val history = booleanPreferencesKey("history")
+        val sort = stringPreferencesKey("sort")
+        val sortDesc = booleanPreferencesKey("sort_desc")
+        val statsHome = booleanPreferencesKey("stats_home")
+        val sleepFade = booleanPreferencesKey("sleep_fade")
+        val qIds = stringPreferencesKey("q_ids")
+        val qIndex = intPreferencesKey("q_index")
+        val qPos = longPreferencesKey("q_pos")
+        val qShuffle = booleanPreferencesKey("q_shuffle")
+        val qRepeat = intPreferencesKey("q_repeat")
+        val qSpeed = floatPreferencesKey("q_speed")
+    }
+
+    val settings: StateFlow<Settings> = context.dataStore.data.map { p ->
+        Settings(
+            themeMode = p[K.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
+            accent = p[K.accent] ?: 0,
+            artworkColors = p[K.artworkColors] ?: true,
+            blurBackground = p[K.blur] ?: true,
+            reducedMotion = p[K.reducedMotion] ?: false,
+            compactLists = p[K.compact] ?: false,
+            userName = p[K.userName] ?: "",
+            minDurationSec = p[K.minDuration] ?: 30,
+            includeNonMusic = p[K.nonMusic] ?: false,
+            excludedFolders = p[K.excluded] ?: emptySet(),
+            resumeLastSession = p[K.resume] ?: true,
+            skipSilence = p[K.skipSilence] ?: false,
+            recordHistory = p[K.history] ?: true,
+            songSort = p[K.sort]?.let { runCatching { SongSort.valueOf(it) }.getOrNull() } ?: SongSort.TITLE,
+            songSortDesc = p[K.sortDesc] ?: false,
+            showStatsOnHome = p[K.statsHome] ?: true,
+            sleepFadeOut = p[K.sleepFade] ?: true,
+            loaded = true,
+        )
+    }.stateIn(scope, SharingStarted.Eagerly, Settings())
+
+    /** Waits for the stored settings to load, then returns them. */
+    suspend fun current(): Settings = settings.first { it.loaded }
+
+    suspend fun update(block: (Settings) -> Settings) {
+        context.dataStore.edit { p ->
+            val cur = settings.value
+            val n = block(cur)
+            p[K.theme] = n.themeMode.name
+            p[K.accent] = n.accent
+            p[K.artworkColors] = n.artworkColors
+            p[K.blur] = n.blurBackground
+            p[K.reducedMotion] = n.reducedMotion
+            p[K.compact] = n.compactLists
+            p[K.userName] = n.userName
+            p[K.minDuration] = n.minDurationSec
+            p[K.nonMusic] = n.includeNonMusic
+            p[K.excluded] = n.excludedFolders
+            p[K.resume] = n.resumeLastSession
+            p[K.skipSilence] = n.skipSilence
+            p[K.history] = n.recordHistory
+            p[K.sort] = n.songSort.name
+            p[K.sortDesc] = n.songSortDesc
+            p[K.statsHome] = n.showStatsOnHome
+            p[K.sleepFade] = n.sleepFadeOut
+        }
+    }
+
+    suspend fun saveQueue(q: SavedQueue) {
+        context.dataStore.edit { p ->
+            p[K.qIds] = q.songIds.joinToString(",")
+            p[K.qIndex] = q.index
+            p[K.qPos] = q.positionMs
+            p[K.qShuffle] = q.shuffle
+            p[K.qRepeat] = q.repeatMode
+            p[K.qSpeed] = q.speed
+        }
+    }
+
+    suspend fun savePosition(index: Int, positionMs: Long) {
+        context.dataStore.edit { p ->
+            p[K.qIndex] = index
+            p[K.qPos] = positionMs
+        }
+    }
+
+    suspend fun loadQueue(): SavedQueue? {
+        val p = context.dataStore.data.first()
+        val ids = p[K.qIds]?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
+        if (ids.isEmpty()) return null
+        return SavedQueue(ids, p[K.qIndex] ?: 0, p[K.qPos] ?: 0L, p[K.qShuffle] ?: false, p[K.qRepeat] ?: 0, p[K.qSpeed] ?: 1f)
+    }
+}

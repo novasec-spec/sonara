@@ -1,0 +1,44 @@
+# SONARA
+
+*Your music. Your world. Your sound.*
+
+SONARA is an Android music player for the songs saved on your phone. It is built offline first: no account, no tracking, and nothing leaves the device.
+
+## Get the app
+
+Every push to `main` builds a signed APK and publishes it to the **latest** pre-release of this repository. Download `sonara-<version>-build<N>.apk` from there and install it. Emulator screenshots from the automated smoke test are attached to the same release.
+
+## What works today (milestone 1)
+
+- **Library**: scans the phone's audio through Android's MediaStore (MP3, FLAC, WAV, AAC, M4A, OGG, OPUS and anything else Android can decode), with songs, albums, artists (featured artists split out), folders and genres. Sort by title, artist, album, length or date added. Rescans by itself when files change, skips short clips (adjustable), can hide folders, finds duplicates and albums without covers.
+- **Player** (Media3 / ExoPlayer): queue with play next, add to queue, remove, drag to reorder and clear; shuffle that keeps "play next" honest and avoids the same artist twice in a row; repeat off / all / one; speed 0.5x to 2x; skip silence; sleep timer with presets, custom time, "end of song" and a fade-out; resumes the last queue and position.
+- **System integration**: background playback in a media foreground service, lock-screen and notification controls, Bluetooth and wired headset buttons, audio focus (pauses for calls and other apps), pauses when headphones are unplugged and a Quick Settings tile.
+- **Now Playing**: big artwork with colours taken from the cover, optional blurred background (Android 12+), swipe left/right to change track, swipe down to close, seek bar, favourite, queue, sleep timer, speed, add to playlist and song info.
+- **Playlists**: create, rename, describe, delete, add songs, remove, reorder, import and export M3U. Smart lists: Favorites, Recently played, Most played, Recently added, Never played.
+- **Search**: across songs, albums, artists, playlists and folders, with filters, recent searches and voice search.
+- **Home**: greeting, quick actions, continue listening, recently played, a daily mix built from your own library, most played, recently added, favourites, albums, artists, genres and playlists.
+- **Stats**: listening time, plays, streaks, a daily chart and top songs, artists, albums and genres for 7 days, 30 days, this year or all time.
+- **Personalisation**: system / light / dark / AMOLED themes, 8 accent colours, artwork colours, compact lists, reduced motion.
+
+## Planned next
+
+Equalizer and presets, lyrics (local `.lrc` files and a legitimate lyrics source), home-screen widgets, SONARA Wrapped, crossfade, editing tags, then online discovery through legitimate APIs only. See [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Tech
+
+Kotlin, Jetpack Compose (Material 3), Media3 (ExoPlayer + MediaSessionService), Room, DataStore. Minimum Android 7.0 (API 24), target Android 15 (API 35). Icons are [Ionicons](https://ionic.io/ionicons) (MIT) converted to vector drawables by `tools/ionicons_to_vector.py`.
+
+## Building
+
+CI does everything (`.github/workflows/android.yml`): unit tests, release APK, publish, then an Android 14 emulator smoke test that installs the APK, adds generated test tones, plays them through the UI and checks the media session, notification and media keys.
+
+Locally: `./gradlew testReleaseUnitTest assembleRelease` with the Android SDK installed.
+
+### Signing
+
+Release builds are signed with the SONARA release key when these repository secrets exist:
+
+- `SONARA_KEYSTORE_B64`: the release keystore, base64 encoded
+- `SONARA_KEYSTORE_PASSWORD`: its password (alias `sonara`)
+
+Without them, CI signs with the development key in `app/dev-signing/` so builds still install over each other. Switching from a dev-signed build to a release-signed build needs one uninstall, because Android only updates apps signed with the same key.
