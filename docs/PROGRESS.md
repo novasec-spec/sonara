@@ -45,4 +45,6 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 - Not yet tested on a physical phone.
 - Build 5 (2026-12-13): 10 of 10 emulator smoke checks pass: install, launch, library scan, playback via the media session, notification, Next and Pause keys, Now Playing and queue open, no crash.
 - Build 8 (2026-12-13): 16 of 16 emulator smoke checks pass, adding lyrics from inside the song file, the equalizer turning on with Rock while music keeps playing, the band sliders, and both widgets registered with Android.
+- Build 14 (2026-12-13): 26 of 26 emulator smoke checks pass, adding picking a 6-second crossfade, balance and mono settings, a real crossfade between two songs (start and finish logged) with playback carrying on, renaming a song through Android's permission prompt (the new title shows in SONARA and in Android's media store), and SONARA Wrapped opening with this year's listening.
+- Not yet checked anywhere: hearing the balance or the crossfade by ear, sharing the Wrapped picture, pressing widget buttons, LRCLIB lookups.
 - The development sandbox cannot reach Google's Maven, so every build runs on GitHub Actions.
