@@ -20,13 +20,22 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | Stats and streaks | built | streak and totals unit tested |
 | Themes, accents, AMOLED | built | |
 
+## Milestone 2: sound, lyrics, widgets
+| Area | Status | Notes |
+|---|---|---|
+| Equalizer: 5-band curve, 12 presets, custom curves | done | curve mapping unit tested; emulator test turns it on with Rock while music keeps playing |
+| Bass boost, surround, loudness | built | depends on the phone; unsupported controls are labelled |
+| Synced and plain lyrics, tap a line to seek | done | LRC parser unit tested; emulator test shows lyrics read from inside the song file |
+| Lyrics in MP3 / FLAC / Ogg / Opus / M4A tags, `.lrc` sidecars, import | done | tag reader tested against files made by ffmpeg |
+| LRCLIB lookups (opt-in), cached on the device | built | not exercised in CI (no network calls in tests) |
+| Home screen widgets (4x1 bar, 2x2 square) | built | emulator test confirms Android lists both; placing one and pressing its buttons still needs a phone check |
+
 ## Later milestones
-- Equalizer, bass boost, virtualizer, presets (android.media.audiofx on the player's audio session)
-- Lyrics: embedded and `.lrc` files, then LRCLIB; clearly say when none exist
-- Widgets, SONARA Wrapped, crossfade, tag editing, balance
+- SONARA Wrapped, crossfade, tag editing, balance
 - Online discovery and downloads only through legitimate, authorised APIs
 
 ## Known gaps
 - Not yet tested on a physical phone.
 - Build 5 (2026-12-13): 10 of 10 emulator smoke checks pass: install, launch, library scan, playback via the media session, notification, Next and Pause keys, Now Playing and queue open, no crash.
+- Milestone 2 smoke checks are listed in each build's summary on GitHub Actions.
 - The development sandbox cannot reach Google's Maven, so every build runs on GitHub Actions.

@@ -98,11 +98,14 @@ check "Lyrics from the song file show on Now Playing" "grep -q 'SONARA test lyri
 # Milestone 2: equalizer, opened from Now Playing
 ui_tap "Equalizer" ; sleep 3 ; shot 10-equalizer
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
-check "Equalizer screen opens" "grep -q 'Equalizer off' '$out/ui.xml' && grep -q 'hertz band' '$out/ui.xml'"
+check "Equalizer screen opens" "grep -q 'Equalizer off' '$out/ui.xml' && grep -q 'Presets' '$out/ui.xml'"
 ui_tap "Equalizer off" ; sleep 1
 ui_tap "Rock" ; sleep 2 ; shot 11-equalizer-rock
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 check "Equalizer turns on with a preset" "grep -q 'Equalizer on' '$out/ui.xml'"
+adb shell input swipe 160 450 160 120 400; sleep 1; adb shell input swipe 160 450 160 120 400; sleep 2; shot 12-equalizer-bands
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
+check "Equalizer band sliders show" "grep -q 'hertz band' '$out/ui.xml'"
 adb shell dumpsys media.audio_flinger > "$out/audio_flinger.txt" 2>&1 || true
 note "audio_flinger lines mentioning Equalizer: $(grep -ci equalizer "$out/audio_flinger.txt" || true)"
 session
