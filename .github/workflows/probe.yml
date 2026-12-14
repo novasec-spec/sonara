@@ -1,0 +1,27 @@
+name: Probe (temporary)
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
+      - run: bash scripts/get-whisper.sh
+      - run: |
+          cmake -S third_party/whisper.cpp -B wb -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_EXAMPLES=ON -DGGML_NATIVE=OFF >/dev/null
+          cmake --build wb -j4 --target whisper-cli >/dev/null
+          curl -sL -o tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin
+          bash scripts/make-voice-audio.sh voice
+          for f in voice/*.mp3; do ffmpeg -loglevel error -y -i "$f" -ac 1 -ar 16000 -af highpass=f=120,lowpass=f=7200 "${f%.mp3}.wav"; done
+          P=$'Every river finds its way to the ocean\nBright stars are shining over the city\nHold on to the dreams you carry\nTomorrow brings another chance to sing'
+          ./wb/bin/whisper-cli -m tiny.bin -f "voice/07 Spoken Lines.wav" -l auto -ojf -of noprompt -t 2 2>/dev/null >/dev/null
+          ./wb/bin/whisper-cli -m tiny.bin -f "voice/07 Spoken Lines.wav" -l auto --prompt "$P" -ojf -of prompt -t 2 2>/dev/null >/dev/null
+          ./wb/bin/whisper-cli -m tiny.bin -f "voice/06 Spoken Story.wav" -l auto -ojf -of story -t 2 2>/dev/null >/dev/null
+          for j in noprompt prompt story; do echo "=== $j"; python3 -c "
+          import json,sys
+          d=json.load(open('$j.json'))
+          for s in d['transcription']:
+              print('SEG', s['offsets']['from'], s['offsets']['to'], repr(s['text']))
+              for t in s.get('tokens',[]):
+                  print('  TOK', t['id'], t['offsets']['from'], t['offsets']['to'], round(t['p'],2), repr(t['text']))
+          "; done
