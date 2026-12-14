@@ -1,0 +1,30 @@
+name: Probe (temporary)
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Runner tools
+        run: |
+          echo "NDK:"; ls $ANDROID_HOME/ndk || true; echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          echo "CMAKE:"; ls $ANDROID_HOME/cmake || true
+          apt-cache policy espeak-ng | head -3
+      - name: whisper.cpp tags
+        run: |
+          git ls-remote --tags https://github.com/ggml-org/whisper.cpp | grep -v '\^{}' | awk '{print $2}' | sed 's#refs/tags/##' | sort -V | tail -8
+      - name: whisper.h
+        run: |
+          for t in v1.7.6 v1.8.2; do
+            echo "=== $t"; curl -sSfL "https://raw.githubusercontent.com/ggml-org/whisper.cpp/$t/include/whisper.h" -o w.h && \
+            grep -nE "no_speech|suppress_n|abort_callback|progress_callback|token_timestamps|vad|n_threads|detect_language|whisper_full_get_segment_|whisper_init_from_file_with_params|carry_initial_prompt|initial_prompt" w.h
+            curl -sSfL "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/$t" -o w.tgz && sha256sum w.tgz && ls -la w.tgz
+          done
+      - name: Models
+        run: |
+          for m in tiny-q5_1 base-q5_1 small-q5_1 tiny base tiny.en-q5_1; do
+            echo "== $m"; curl -sSI "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$m.bin" | grep -iE "^(HTTP|location|x-linked-size|x-linked-etag)"
+          done
+      - name: Lyrics sites
+        run: |
+          curl -s -m 20 -w "\nHTTP %{http_code}\n" "https://api.lyrics.ovh/v1/Coldplay/Yellow" | head -c 400; echo
+          curl -s -m 20 -w "\nHTTP %{http_code}\n" "https://api.lyrics.ovh/v1/Nobody%20Here/Nothing%20Song" | head -c 400; echo
