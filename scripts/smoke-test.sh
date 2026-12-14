@@ -558,10 +558,12 @@ wait_auto() { # wait up to $2 seconds for SONARA to finish auto lyrics for song 
   done
   return 1
 }
-play_song() { # play song $1 from the Songs list and open its lyrics on Now Playing
+play_song() { # play song $1 from the Songs list and open its lyrics on Now Playing; pause it unless $2 is "keep"
   adb shell am start -n $pkg/.ui.MainActivity >/dev/null 2>&1 ; sleep 2
-  ui_tap "Library" ; sleep 2 ; ui_tap "Songs" ; sleep 2
+  dump; grep -q 'content-desc="Close player"' "$out/ui.xml" && { ui_tap_desc_exact "Close player"; sleep 2; }
+  ui_tap_exact "Library" ; sleep 2 ; ui_tap_exact "Songs" ; sleep 2
   ui_scroll_tap "$1" ; sleep 3
+  [ "${2:-}" = keep ] || { adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 1; }  # the spoken songs are short: don't let the next one start
   open_now_playing ; show_lyrics
 }
 adb shell mkdir -p /sdcard/Music/SonaraTest
@@ -623,7 +625,7 @@ check "Auto-sync puts every line within 1.5 seconds of when it's sung" "grep -q 
 check "Now Playing shows the synced lyrics as timed by SONARA" "grep -q 'Timed by SONARA' '$out/ui.xml'"
 
 # 3) Tap-along editor: retime the heard lyrics by hand and save them
-play_song "Spoken Story"
+play_song "Spoken Story" keep
 ui_tap_desc_exact "Lyrics options" ; sleep 2 ; shot 50-lyrics-menu
 ui_tap_exact "Edit lyrics" ; sleep 3 ; shot 51-lyrics-editor
 dump

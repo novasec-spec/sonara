@@ -71,7 +71,7 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
     val auto by app.autoLyrics.state.collectAsStateWithLifecycle()
     var reload by remember { mutableIntStateOf(0) }
     var searchNow by remember(song?.id) { mutableStateOf(false) }
-    var autoAsk by remember(song?.id) { mutableStateOf<AutoAsk?>(null) }
+    var autoAsk by remember { mutableStateOf<AutoAsk?>(null) }  // not keyed to the song: the dialog stays if the next song starts
     var menuOpen by remember { mutableStateOf(false) }
 
     val state by produceState<LyricsState>(LyricsState.Loading, song?.id, settings.lyricsOnline, searchNow, reload) {
@@ -81,11 +81,10 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
         value = app.lyrics.load(song, settings.lyricsOnline || searchNow)
     }
 
-    // A finished auto lyrics job for this song: show what happened and the new lyrics.
+    // A finished auto lyrics job for this song: show the new lyrics (the engine itself says what happened).
     LaunchedEffect(auto, song?.id) {
         val a = auto
         if (a is AutoLyricsEngine.State.Finished && a.songId == song?.id) {
-            actions.toast(a.message)
             if (a.ok) reload++
             app.autoLyrics.dismiss()
         }
@@ -102,7 +101,7 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
             song == null -> Unit
             !app.autoLyrics.available -> actions.toast("Auto lyrics can't run on this phone")
             app.autoLyrics.busy() -> actions.toast("SONARA is already working on lyrics for another song")
-            else -> autoAsk = AutoAsk(mode, lines)
+            else -> autoAsk = AutoAsk(song, mode, lines)
         }
     }
 
@@ -190,14 +189,14 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
     }
 
     autoAsk?.let { ask ->
-        if (song != null) AutoLyricsDialog(ask.mode, onDismiss = { autoAsk = null }) {
+        AutoLyricsDialog(ask.mode, onDismiss = { autoAsk = null }) {
             autoAsk = null
-            if (!app.autoLyrics.start(song, ask.mode, ask.lines)) actions.toast("SONARA is already working on lyrics for another song")
+            if (!app.autoLyrics.start(ask.song, ask.mode, ask.lines)) actions.toast("SONARA is already working on lyrics for another song")
         }
     }
 }
 
-private data class AutoAsk(val mode: AutoLyricsEngine.Mode, val lines: List<String>)
+private data class AutoAsk(val song: com.novasec.sonara.data.Song, val mode: AutoLyricsEngine.Mode, val lines: List<String>)
 
 /** Progress while SONARA downloads the speech model or listens to the song. */
 @Composable

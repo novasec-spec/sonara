@@ -152,6 +152,10 @@ class AutoLyricsEngine(
     private fun finish(song: Song, mode: Mode, ok: Boolean, message: String) {
         Log.i(TAG, "finished ${song.title}: ok=$ok $message")
         _state.value = State.Finished(song.id, mode, ok, message)
+        // Say so wherever the listener is, even if another song is playing by now.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(context, "${song.title}: $message", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun logLines(song: Song, lines: List<Pair<Long, String>>) {

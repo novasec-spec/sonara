@@ -57,6 +57,15 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | Five new widgets (large artwork, compact, minimal, recently played, favourites) | done | emulator test checks Android lists all seven, places the large artwork widget on the home screen, presses its Next button and sees the song change, and that a new widget shows Pause while music plays (seen in the screenshot; the automated read of that button is still unreliable). The other new widgets are listed but not placed in the test | |
 | Album editing with cover pictures | done | cover writing checked locally on MP3, Ogg, FLAC and M4A copies; emulator test renames an album and gives it a cover from the photo picker in one save, then checks Android's media store has the new name and the FLAC file now holds a picture | cover writing checked locally on MP3, Ogg, FLAC and M4A copies |
 
+## Lyrics upgrade: auto lyrics, timing, more sources
+| Area | Status | Notes |
+|---|---|---|
+| Make lyrics from the song (on-device whisper.cpp) | done | text clean-up unit tested; emulator test downloads Tiny, checks its SHA-256 and has SONARA write down a spoken test song |
+| Time plain lyrics automatically | done | word matching unit tested with mishearings, noisy intros and missing lines; emulator test times four spoken lines and checks each is within 1.5 s |
+| Tap-along lyrics editor (write, paste, edit, time by hand) | done | timing helpers unit tested; emulator test stamps lines while the song plays and saves |
+| lyrics.ovh as a second free lookup | built | reached from GitHub's servers during development; not checked inside the app |
+| Settings: model, language, remove models | built | |
+
 ## Later milestones
 - More online sources where a legitimate API exists
 
