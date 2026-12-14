@@ -15,7 +15,8 @@ object WhisperNative {
     }
 
     /** Loads a model file; returns a handle, or 0 if the file isn't a usable model. */
-    external fun init(modelPath: String): Long
+    /** [alignmentHeads]: 1 tiny, 2 base, 3 small (turns on DTW word timing), 0 off. */
+    external fun init(modelPath: String, alignmentHeads: Int): Long
     external fun free(handle: Long)
     /** 0 to 100 while [transcribe] runs. */
     external fun progress(handle: Long): Int

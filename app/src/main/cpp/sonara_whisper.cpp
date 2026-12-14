@@ -40,10 +40,18 @@ void hex(std::string &out, const char *s) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_novasec_sonara_auto_WhisperNative_init(JNIEnv *env, jobject, jstring jpath) {
+Java_com_novasec_sonara_auto_WhisperNative_init(JNIEnv *env, jobject, jstring jpath, jint heads) {
     const char *path = env->GetStringUTFChars(jpath, nullptr);
     whisper_context_params cp = whisper_context_default_params();
     cp.use_gpu = false;
+    // Word timing from the model's own attention (DTW): much closer to when words are sung than the
+    // plain token times. Needs the alignment heads for the model size, and no flash attention.
+    // heads: 1 tiny, 2 base, 3 small, anything else off.
+    if (heads >= 1 && heads <= 3) {
+        cp.flash_attn = false;
+        cp.dtw_token_timestamps = true;
+        cp.dtw_aheads_preset = heads == 1 ? WHISPER_AHEADS_TINY : heads == 2 ? WHISPER_AHEADS_BASE : WHISPER_AHEADS_SMALL;
+    }
     whisper_context *ctx = whisper_init_from_file_with_params(path, cp);
     env->ReleaseStringUTFChars(jpath, path);
     if (!ctx) { LOGW("could not load the speech model"); return 0; }
@@ -78,7 +86,7 @@ Java_com_novasec_sonara_auto_WhisperNative_systemInfo(JNIEnv *env, jobject) {
 }
 
 // Returns JSON bytes: {"lang":"en","segments":[{"t0":ms,"t1":ms,"nsp":0.1,"h":"<hex text>",
-// "tokens":[{"t0":ms,"t1":ms,"p":0.9,"h":"<hex>"}]}]}, or null when cancelled or failed.
+// "tokens":[{"t0":ms,"t1":ms,"d":ms or -1 (DTW word time),"p":0.9,"h":"<hex>"}]}]}, or null when cancelled or failed.
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_novasec_sonara_auto_WhisperNative_transcribe(JNIEnv *env, jobject, jlong handle, jfloatArray jpcm,
                                                       jint threads, jstring jlang, jstring jprompt) {
@@ -154,8 +162,9 @@ Java_com_novasec_sonara_auto_WhisperNative_transcribe(JNIEnv *env, jobject, jlon
             if (td.id >= eot) continue;  // timestamps and other special tokens
             if (!first) out += ',';
             first = false;
-            snprintf(num, sizeof num, "{\"t0\":%lld,\"t1\":%lld,\"p\":%.3f,\"h\":\"",
-                     (long long) td.t0 * 10, (long long) td.t1 * 10, td.p);
+            snprintf(num, sizeof num, "{\"t0\":%lld,\"t1\":%lld,\"d\":%lld,\"p\":%.3f,\"h\":\"",
+                     (long long) td.t0 * 10, (long long) td.t1 * 10,
+                     (long long) (td.t_dtw >= 0 ? td.t_dtw * 10 : -1), td.p);
             out += num;
             hex(out, whisper_full_get_token_text(h->ctx, i, j));
             out += "\"}";

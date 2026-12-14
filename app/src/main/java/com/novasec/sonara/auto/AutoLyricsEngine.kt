@@ -102,8 +102,10 @@ class AutoLyricsEngine(
                 }, { cancelled })
                 Log.i(TAG, "decoded ${song.title}: ${pcm.size / AudioDecoder.RATE} s of audio")
                 _state.value = State.Working(song.id, song.title, mode, Stage.LISTENING, 0)
-                val prompt = if (mode == Mode.SYNC) plainLines.filter { it.isNotBlank() }.joinToString(" ").take(500) else null
-                val segments = transcribe(song, mode, model, pcm, s.autoLyricsLang, prompt)
+                // No prompt, even when timing known lyrics: with one the model crams several lines into
+                // one stretch and its times get worse (checked on GitHub's servers with the test songs).
+                val raw = transcribe(song, mode, model, pcm, s.autoLyricsLang, null)
+                val segments = AutoLyricsLogic.snapToOnsets(raw, AutoLyricsLogic.frameEnergy(pcm, AudioDecoder.RATE))
                 when (mode) {
                     Mode.HEAR -> {
                         val result = AutoLyricsLogic.buildLyrics(segments)
@@ -117,7 +119,8 @@ class AutoLyricsEngine(
                     }
                     Mode.SYNC -> {
                         _state.value = State.Working(song.id, song.title, mode, Stage.LINING_UP, 100)
-                        val heard = AutoLyricsLogic.allWords(segments)
+                        val heard = AutoLyricsLogic.allWords(segments, keepQuiet = true)
+                        Log.i(TAG, "heard for ${song.title}: " + heard.take(80).joinToString(" ") { "${it.text}@${it.startMs}" })
                         val aligned = AutoLyricsLogic.align(plainLines, heard, song.durationMs)
                         if (aligned == null) {
                             Log.i(TAG, "sync failed for ${song.title}: heard ${heard.size} words")
@@ -164,7 +167,7 @@ class AutoLyricsEngine(
     }
 
     private suspend fun transcribe(song: Song, mode: Mode, model: SpeechModel, pcm: FloatArray, lang: String, prompt: String?): List<HeardSegment> {
-        val h = withContext(Dispatchers.IO) { WhisperNative.init(modelFile(model).absolutePath) }
+        val h = withContext(Dispatchers.IO) { WhisperNative.init(modelFile(model).absolutePath, when (model.id) { "tiny" -> 1; "base" -> 2; "small" -> 3; else -> 0 }) }
         if (h == 0L) {
             // A damaged file: remove it so the next try downloads it again.
             modelFile(model).delete()
@@ -263,7 +266,7 @@ class AutoLyricsEngine(
                 val toks = ArrayList<HeardToken>()
                 if (tokens != null) for (j in 0 until tokens.length()) {
                     val t = tokens.getJSONObject(j)
-                    toks += HeardToken(unhex(t.optString("h")), t.optLong("t0"), t.optLong("t1"))
+                    toks += HeardToken(unhex(t.optString("h")), t.optLong("t0"), t.optLong("t1"), t.optLong("d", -1))
                 }
                 val text = String(unhex(s.optString("h")), Charsets.UTF_8)
                 out += HeardSegment(s.optLong("t0"), s.optLong("t1"), text, s.optDouble("nsp", 0.0).toFloat(), AutoLyricsLogic.wordsFromTokens(toks))

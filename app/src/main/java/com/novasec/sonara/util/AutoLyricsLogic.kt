@@ -16,14 +16,20 @@ data class HeardSegment(
     val words: List<HeardWord> = emptyList(),
 )
 
-/** A raw token from the speech model: its bytes (may be part of a multi-byte letter) and times. */
-data class HeardToken(val bytes: ByteArray, val startMs: Long, val endMs: Long)
+/**
+ * A raw token from the speech model: its bytes (may be part of a multi-byte letter) and times.
+ * [alignedMs] is the model's attention-based (DTW) time for the token, or -1 when there is none;
+ * it is much closer to when the word is sung than [startMs].
+ */
+data class HeardToken(val bytes: ByteArray, val startMs: Long, val endMs: Long, val alignedMs: Long = -1)
 
 /**
  * Turns what the on-device speech model heard into lyrics, and lines up lyrics you already have
  * with the song. Plain Kotlin so it can be unit-tested on a computer.
  */
 object AutoLyricsLogic {
+
+    private const val DTW_LEAD_MS = 250L
 
     /** Phrases speech models tend to "hear" in music that has no words. */
     private val JUNK = listOf(
@@ -53,7 +59,8 @@ object AutoLyricsLogic {
             if (t.bytes.isEmpty()) continue
             val startsWord = t.bytes[0] == ' '.code.toByte()
             if (startsWord) flush()
-            if (start < 0) start = t.startMs
+            // DTW times land a little after the word starts (about 0.3 s on the test songs).
+            if (start < 0) start = if (t.alignedMs >= 0) (t.alignedMs - DTW_LEAD_MS).coerceAtLeast(0) else t.startMs
             end = t.endMs
             buf.write(t.bytes)
         }
@@ -148,9 +155,13 @@ object AutoLyricsLogic {
         return out
     }
 
-    /** All words in the order they were heard, ready for [align]. */
-    fun allWords(segments: List<HeardSegment>): List<HeardWord> =
-        segments.filter { it.noSpeechProb <= 0.6f && !isJunk(cleanText(it.text)) }
+    /**
+     * All words in the order they were heard, ready for [align]. With [keepQuiet] the model's
+     * "probably no speech" guess is ignored: when timing lyrics we already know there are words,
+     * and on quiet or spoken passages that guess throws real lines away.
+     */
+    fun allWords(segments: List<HeardSegment>, keepQuiet: Boolean = false): List<HeardWord> =
+        segments.filter { (keepQuiet || it.noSpeechProb <= 0.6f) && !isJunk(cleanText(it.text)) }
             .sortedBy { it.startMs }
             .flatMap { s -> s.words.ifEmpty { evenWords(s) } }
 
@@ -160,6 +171,77 @@ object AutoLyricsLogic {
         if (ws.isEmpty()) return emptyList()
         val step = ((s.endMs - s.startMs).coerceAtLeast(1)) / ws.size
         return ws.mapIndexed { i, w -> HeardWord(w, s.startMs + i * step, s.startMs + (i + 1) * step) }
+    }
+
+    /** Loudness of the audio in frames of [frameMs] (RMS), from 16 kHz mono samples. */
+    fun frameEnergy(pcm: FloatArray, rate: Int = 16_000, frameMs: Int = 10): FloatArray {
+        val size = rate * frameMs / 1000
+        val frames = pcm.size / size
+        return FloatArray(frames) { f ->
+            var sum = 0.0
+            for (k in f * size until (f + 1) * size) sum += pcm[k] * pcm[k]
+            kotlin.math.sqrt(sum / size).toFloat()
+        }
+    }
+
+    /**
+     * The speech model's word times often start in the silence before a word. Where a word starts
+     * in a quiet stretch, move it to where the sound actually begins (within [searchMs]). Words over
+     * steady music are left alone, since there is no quiet stretch to go by. Later words in the
+     * stretch move with it so the order stays right. Segment starts follow their first word.
+     */
+    fun snapToOnsets(segments: List<HeardSegment>, energy: FloatArray, frameMs: Int = 10, searchMs: Long = 5000): List<HeardSegment> {
+        if (energy.size < 20) return segments
+        val sorted = energy.sorted()
+        val floor = sorted[sorted.size / 5]
+        val peak = sorted[(sorted.size * 98) / 100]
+        if (peak <= 0f) return segments
+        val quiet = maxOf(floor * 2.5f, peak * 0.04f)
+        val loud = maxOf(floor * 4f, peak * 0.12f)
+        if (loud <= quiet) return segments
+        fun frame(ms: Long) = (ms / frameMs).toInt().coerceIn(0, energy.size - 1)
+        fun isQuietAt(ms: Long): Boolean {
+            val f = frame(ms)
+            val until = minOf(energy.size, f + 5)
+            for (k in f until until) if (energy[k] > quiet) return false
+            return true
+        }
+        fun onsetAfter(ms: Long, limitMs: Long): Long? {
+            var f = frame(ms)
+            val last = frame(limitMs)
+            while (f < last) {
+                if (energy[f] >= loud) {
+                    var held = 0
+                    while (f + held < energy.size && energy[f + held] >= loud * 0.6f && held < 5) held++
+                    if (held >= 5) return f.toLong() * frameMs
+                }
+                f++
+            }
+            return null
+        }
+        return segments.map { seg ->
+            if (seg.words.isEmpty()) {
+                if (!isQuietAt(seg.startMs)) return@map seg
+                val on = onsetAfter(seg.startMs, minOf(seg.endMs, seg.startMs + searchMs)) ?: return@map seg
+                return@map seg.copy(startMs = on)
+            }
+            val words = seg.words.toMutableList()
+            var floorMs = 0L
+            for (i in words.indices) {
+                var w = words[i]
+                if (w.startMs < floorMs) w = w.copy(startMs = floorMs, endMs = maxOf(w.endMs, floorMs))
+                if (isQuietAt(w.startMs)) {
+                    val limit = minOf(maxOf(seg.endMs, w.endMs), w.startMs + searchMs)
+                    val on = onsetAfter(w.startMs, limit)
+                    if (on != null && on > w.startMs) {
+                        w = w.copy(startMs = on, endMs = maxOf(w.endMs, on))
+                        floorMs = on
+                    }
+                }
+                words[i] = w
+            }
+            seg.copy(startMs = words.first().startMs, words = words)
+        }
     }
 
     /** How the result of [align] went. */

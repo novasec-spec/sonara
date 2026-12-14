@@ -146,4 +146,40 @@ class AutoLyricsTest {
         assertEquals(0, LyricsEdit.nextToTap(lines.map { it.copy(timeMs = null) }))
         assertEquals(2, LyricsEdit.nextToTap(lines.map { it.copy(timeMs = 1L) }))
     }
+
+    // A quiet stretch, then sound from 3.0 s to 5.0 s, then quiet again; 10 ms frames.
+    private fun energyWithSoundAt(fromMs: Int, toMs: Int, totalMs: Int = 8000, bed: Float = 0.002f) =
+        FloatArray(totalMs / 10) { f -> if (f * 10 in fromMs until toMs) 0.3f else bed }
+
+    @Test fun wordsStartingInSilenceMoveToWhereTheSoundStarts() {
+        val seg = HeardSegment(0, 6000, "Every river finds", words = listOf(
+            HeardWord("Every", 0, 1120), HeardWord("river", 1120, 2240), HeardWord("finds", 3000, 3360)))
+        val out = AutoLyricsLogic.snapToOnsets(listOf(seg), energyWithSoundAt(3000, 5000)).single()
+        assertEquals(3000L, out.startMs)
+        assertEquals(listOf(3000L, 3000L, 3000L), out.words.map { it.startMs })
+    }
+
+    @Test fun wordsOverSteadyMusicKeepTheirTimes() {
+        val seg = HeardSegment(0, 6000, "Every river", words = listOf(HeardWord("Every", 500, 1000), HeardWord("river", 1000, 1500)))
+        val music = FloatArray(800) { 0.2f + (it % 7) * 0.01f }
+        val out = AutoLyricsLogic.snapToOnsets(listOf(seg), music).single()
+        assertEquals(listOf(500L, 1000L), out.words.map { it.startMs })
+    }
+
+    @Test fun keepQuietKeepsStretchesTheModelDoubted() {
+        val segs = listOf(
+            HeardSegment(0, 2000, "every river", noSpeechProb = 0.9f, words = listOf(HeardWord("every", 0, 500), HeardWord("river", 500, 900))),
+            HeardSegment(2000, 4000, "bright stars", words = listOf(HeardWord("bright", 2000, 2500), HeardWord("stars", 2500, 3000))))
+        assertEquals(2, AutoLyricsLogic.allWords(segs).size)
+        assertEquals(4, AutoLyricsLogic.allWords(segs, keepQuiet = true).size)
+    }
+
+    @Test fun attentionTimesAreUsedForWordStartsWhenPresent() {
+        val toks = listOf(
+            HeardToken(" every".toByteArray(), 0, 1120, alignedMs = 3360),
+            HeardToken(" river".toByteArray(), 1120, 2240, alignedMs = 3840),
+            HeardToken(" finds".toByteArray(), 3000, 3360))
+        val words = AutoLyricsLogic.wordsFromTokens(toks)
+        assertEquals(listOf(3110L, 3590L, 3000L), words.map { it.startMs })
+    }
 }
