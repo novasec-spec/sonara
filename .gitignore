@@ -8,3 +8,4 @@ local.properties
 *.jks
 !app/dev-signing/sonara-dev.jks
 keystore.properties
+/third_party/

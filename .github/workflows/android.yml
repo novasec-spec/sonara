@@ -16,9 +16,12 @@ jobs:
   build:
     name: Test and build APK
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+
+      - name: Get whisper.cpp (pinned, checksum checked)
+        run: bash scripts/get-whisper.sh
 
       - uses: actions/setup-java@v5
         with:

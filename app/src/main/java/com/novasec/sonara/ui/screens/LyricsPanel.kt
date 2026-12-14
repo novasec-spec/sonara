@@ -20,7 +20,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.novasec.sonara.auto.AutoLyricsEngine
+import com.novasec.sonara.auto.SpeechModels
 import com.novasec.sonara.container
 import com.novasec.sonara.data.LyricsSource
 import com.novasec.sonara.data.LyricsState
@@ -49,6 +57,7 @@ import com.novasec.sonara.data.Song
 import com.novasec.sonara.ui.components.Ic
 import com.novasec.sonara.ui.components.Ion
 import com.novasec.sonara.ui.components.LocalActions
+import com.novasec.sonara.ui.components.Routes
 import com.novasec.sonara.util.LyricLine
 import com.novasec.sonara.util.Lrc
 import kotlinx.coroutines.launch
@@ -59,8 +68,11 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
     val app = LocalContext.current.container
     val actions = LocalActions.current
     val settings by app.settings.settings.collectAsStateWithLifecycle()
+    val auto by app.autoLyrics.state.collectAsStateWithLifecycle()
     var reload by remember { mutableIntStateOf(0) }
     var searchNow by remember(song?.id) { mutableStateOf(false) }
+    var autoAsk by remember(song?.id) { mutableStateOf<AutoAsk?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     val state by produceState<LyricsState>(LyricsState.Loading, song?.id, settings.lyricsOnline, searchNow, reload) {
         if (song == null) { value = LyricsState.Missing(false); return@produceState }
@@ -69,27 +81,80 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
         value = app.lyrics.load(song, settings.lyricsOnline || searchNow)
     }
 
+    // A finished auto lyrics job for this song: show what happened and the new lyrics.
+    LaunchedEffect(auto, song?.id) {
+        val a = auto
+        if (a is AutoLyricsEngine.State.Finished && a.songId == song?.id) {
+            actions.toast(a.message)
+            if (a.ok) reload++
+            app.autoLyrics.dismiss()
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && song != null) app.scope.launch {
             if (app.lyrics.import(song, uri)) { reload++; actions.toast("Lyrics added") } else actions.toast("That file has no lyrics in it")
         }
     }
 
+    fun askAuto(mode: AutoLyricsEngine.Mode, lines: List<String> = emptyList()) {
+        when {
+            song == null -> Unit
+            !app.autoLyrics.available -> actions.toast("Auto lyrics can't run on this phone")
+            app.autoLyrics.busy() -> actions.toast("SONARA is already working on lyrics for another song")
+            else -> autoAsk = AutoAsk(mode, lines)
+        }
+    }
+
+    val working = auto.takeIf { (it is AutoLyricsEngine.State.Working && it.songId == song?.id) || (it is AutoLyricsEngine.State.Downloading && it.songId == song?.id) }
+
     Box(modifier, contentAlignment = Alignment.Center) {
-        when (val s = state) {
+        if (working != null) {
+            AutoProgress(working, accent) { app.autoLyrics.cancel() }
+        } else when (val s = state) {
             LyricsState.Loading -> CircularProgressIndicator(color = accent, modifier = Modifier.size(32.dp))
             is LyricsState.Found -> Column(Modifier.fillMaxSize()) {
                 if (s.lyrics.synced) SyncedLyrics(s.lyrics.lines, isPlaying, accent, Modifier.weight(1f))
                 else PlainLyrics(s.lyrics.lines, Modifier.weight(1f))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!s.lyrics.synced && song != null) {
+                    // Plain lyrics: offer to time them so they follow the song.
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalButton(onClick = { askAuto(AutoLyricsEngine.Mode.SYNC, s.lyrics.lines.map { it.text }) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Ic(Ion.sparkles, null, size = 16.dp); Spacer(Modifier.width(6.dp)); Text("Auto-sync")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { actions.open(Routes.lyricsEditor(song.id, tap = true)) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            Ic(Ion.time, null, size = 16.dp); Spacer(Modifier.width(6.dp)); Text("Tap along")
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         s.source.label + if (!s.lyrics.synced) " · not synced" else "",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                     )
-                    if (s.source == LyricsSource.SAVED || s.source == LyricsSource.LRCLIB) {
-                        TextButton(onClick = { song?.let { sg -> app.scope.launch { app.lyrics.remove(sg); reload++; actions.toast("Lyrics removed") } } }) { Text("Remove") }
-                    } else {
-                        TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Replace") }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) { Ic(Ion.more, "Lyrics options", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (song != null) {
+                                DropdownMenuItem(text = { Text("Edit lyrics") }, leadingIcon = { Ic(Ion.pencil, null, size = 18.dp) },
+                                    onClick = { menuOpen = false; actions.open(Routes.lyricsEditor(song.id)) })
+                                DropdownMenuItem(text = { Text(if (s.lyrics.synced) "Retime by tapping along" else "Time by tapping along") }, leadingIcon = { Ic(Ion.time, null, size = 18.dp) },
+                                    onClick = { menuOpen = false; actions.open(Routes.lyricsEditor(song.id, tap = true)) })
+                                DropdownMenuItem(text = { Text(if (s.lyrics.synced) "Retime automatically" else "Time automatically") }, leadingIcon = { Ic(Ion.sparkles, null, size = 18.dp) },
+                                    onClick = { menuOpen = false; askAuto(AutoLyricsEngine.Mode.SYNC, s.lyrics.lines.map { it.text }.filter { it.isNotBlank() }) })
+                                if (s.source == LyricsSource.AUTO) {
+                                    DropdownMenuItem(text = { Text("Listen to the song again") }, leadingIcon = { Ic(Ion.mic, null, size = 18.dp) },
+                                        onClick = { menuOpen = false; askAuto(AutoLyricsEngine.Mode.HEAR) })
+                                }
+                            }
+                            DropdownMenuItem(text = { Text("Replace with a file") }, leadingIcon = { Ic(Ion.document, null, size = 18.dp) },
+                                onClick = { menuOpen = false; picker.launch(arrayOf("*/*")) })
+                            if (s.source != LyricsSource.FILE && s.source != LyricsSource.TAGS) {
+                                DropdownMenuItem(text = { Text("Remove these lyrics") }, leadingIcon = { Ic(Ion.trash, null, size = 18.dp) },
+                                    onClick = { menuOpen = false; song?.let { sg -> app.scope.launch { app.lyrics.remove(sg, s.source); reload++; actions.toast("Lyrics removed") } } })
+                            }
+                        }
                     }
                 }
             }
@@ -97,20 +162,25 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
                 title = "Instrumental",
                 body = "LRCLIB lists this song as instrumental, so there are no words to show.",
             ) {
+                OutlinedButton(onClick = { song?.let { actions.open(Routes.lyricsEditor(it.id)) } }) { Ic(Ion.pencil, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Write or paste lyrics") }
                 OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Ic(Ion.document, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Add .lrc file") }
             }
             is LyricsState.Missing -> Message(
-                title = if (s.offline) "Couldn't reach LRCLIB" else "No lyrics for this song",
+                title = if (s.offline) "Couldn't reach the lyrics sites" else "No lyrics for this song",
                 body = when {
-                    s.offline -> "Check your connection and try again. Lyrics in the song file or an .lrc file still work offline."
-                    s.searchedOnline -> "They aren't in the song file or on LRCLIB. You can add an .lrc file you have."
-                    settings.lyricsOnline -> "They aren't in the song file, and this song is missing a title or artist to look up."
-                    else -> "They aren't in the song file. SONARA can look them up on LRCLIB, a free lyrics library, or you can add an .lrc file."
+                    s.offline -> "Check your connection and try again. SONARA can still make lyrics from the song itself, offline."
+                    s.searchedOnline -> "They aren't in the song file or online. SONARA can listen to the song and write down the words, or you can add your own."
+                    settings.lyricsOnline -> "They aren't in the song file, and this song is missing a title or artist to look up. SONARA can listen to the song and write down the words."
+                    else -> "They aren't in the song file. SONARA can listen to the song and write down the words, look them up online, or you can add your own."
                 },
             ) {
-                if (!s.searchedOnline) {
-                    FilledTonalButton(onClick = { searchNow = true; reload++ }) { Ic(Ion.cloudDownload, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Search LRCLIB") }
+                if (app.autoLyrics.available) {
+                    FilledTonalButton(onClick = { askAuto(AutoLyricsEngine.Mode.HEAR) }) { Ic(Ion.sparkles, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Make lyrics from the song") }
                 }
+                if (!s.searchedOnline) {
+                    OutlinedButton(onClick = { searchNow = true; reload++ }) { Ic(Ion.cloudDownload, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Search online") }
+                }
+                OutlinedButton(onClick = { song?.let { actions.open(Routes.lyricsEditor(it.id)) } }) { Ic(Ion.pencil, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Write or paste lyrics") }
                 OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }) { Ic(Ion.document, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Add .lrc file") }
                 if (!settings.lyricsOnline) {
                     TextButton(onClick = { app.scope.launch { app.settings.update { it.copy(lyricsOnline = true) } } }) { Text("Always look up lyrics online") }
@@ -118,11 +188,107 @@ fun LyricsPanel(song: Song?, isPlaying: Boolean, accent: Color, modifier: Modifi
             }
         }
     }
+
+    autoAsk?.let { ask ->
+        if (song != null) AutoLyricsDialog(ask.mode, onDismiss = { autoAsk = null }) {
+            autoAsk = null
+            if (!app.autoLyrics.start(song, ask.mode, ask.lines)) actions.toast("SONARA is already working on lyrics for another song")
+        }
+    }
+}
+
+private data class AutoAsk(val mode: AutoLyricsEngine.Mode, val lines: List<String>)
+
+/** Progress while SONARA downloads the speech model or listens to the song. */
+@Composable
+private fun AutoProgress(state: AutoLyricsEngine.State, accent: Color, onStop: () -> Unit) {
+    val (title, detail, fraction) = when (state) {
+        is AutoLyricsEngine.State.Downloading -> Triple(
+            "Downloading the speech model",
+            "${state.done / 1_000_000} of ${state.model.sizeLabel}. This happens once.",
+            state.done.toFloat() / state.model.bytes,
+        )
+        is AutoLyricsEngine.State.Working -> Triple(
+            state.stage.label,
+            when (state.stage) {
+                AutoLyricsEngine.Stage.READING -> "Getting the audio ready on your phone"
+                AutoLyricsEngine.Stage.LISTENING -> "${state.percent}%. A long song can take a few minutes. You can keep listening."
+                AutoLyricsEngine.Stage.LINING_UP -> "Almost done"
+            },
+            state.percent / 100f,
+        )
+        else -> Triple("", "", 0f)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Ic(Ion.sparkles, null, size = 34.dp, tint = accent)
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, color = accent, modifier = Modifier.fillMaxWidth())
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        OutlinedButton(onClick = onStop) { Ic(Ion.stopCircle, null, size = 18.dp); Spacer(Modifier.width(6.dp)); Text("Stop") }
+    }
+}
+
+/** Asks before auto lyrics runs: which speech model (downloaded once) and which language. */
+@Composable
+fun AutoLyricsDialog(mode: AutoLyricsEngine.Mode, onDismiss: () -> Unit, onStart: () -> Unit) {
+    val app = LocalContext.current.container
+    val s by app.settings.settings.collectAsStateWithLifecycle()
+    var model by remember { mutableStateOf(SpeechModels.byId(s.autoLyricsModel)) }
+    var lang by remember { mutableStateOf(s.autoLyricsLang) }
+    var langOpen by remember { mutableStateOf(false) }
+    val need = !app.autoLyrics.isDownloaded(model)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Ic(Ion.sparkles, null, size = 26.dp) },
+        title = { Text(if (mode == AutoLyricsEngine.Mode.HEAR) "Make lyrics from the song" else "Time these lyrics to the song") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (mode == AutoLyricsEngine.Mode.HEAR)
+                        "SONARA listens to the song on your phone and writes down the words it hears, with their times. Singing over music is hard to hear, so expect some mistakes. You can fix them in the editor."
+                    else "SONARA listens for the words in the song and lines each of your lyric lines up with when it is sung. It all happens on your phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text("Speech model", style = MaterialTheme.typography.labelLarge)
+                SpeechModels.all.forEach { m ->
+                    Row(Modifier.fillMaxWidth().clickable { model = m }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = m.id == model.id, onClick = { model = m })
+                        Column {
+                            Text("${m.label}, ${m.sizeLabel}" + if (app.autoLyrics.isDownloaded(m)) " · downloaded" else "", style = MaterialTheme.typography.bodyMedium)
+                            Text(m.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text("Song language", style = MaterialTheme.typography.labelLarge)
+                Box {
+                    OutlinedButton(onClick = { langOpen = true }) { Text(SpeechModels.languageLabel(lang)); Spacer(Modifier.width(4.dp)); Ic(Ion.chevronDown, null, size = 16.dp) }
+                    DropdownMenu(expanded = langOpen, onDismissRequest = { langOpen = false }) {
+                        SpeechModels.languages.forEach { (code, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { lang = code; langOpen = false })
+                        }
+                    }
+                }
+                if (need) Text(
+                    "The model is downloaded once from Hugging Face (OpenAI's Whisper, in the whisper.cpp format). It's ${model.sizeLabel}, so Wi-Fi is best. Your music never leaves your phone.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                app.scope.launch {
+                    app.settings.update { it.copy(autoLyricsModel = model.id, autoLyricsLang = lang) }
+                    onStart()
+                }
+            }) { Text(if (need) "Download and start" else "Start") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
 private fun Message(title: String, body: String, buttons: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Ic(Ion.text, null, size = 34.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

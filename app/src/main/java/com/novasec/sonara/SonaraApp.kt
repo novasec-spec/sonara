@@ -47,6 +47,7 @@ class AppContainer(context: Context) {
     val tagEditor = TagEditor(context)
     val online = OnlineRepository(context, settings, library, scope)
     val player = PlayerConnection(context, library, online, scope)
+    val autoLyrics = com.novasec.sonara.auto.AutoLyricsEngine(context, lyrics, settings, scope)
 
     init {
         // Load the library at start when access is already granted; otherwise the permission

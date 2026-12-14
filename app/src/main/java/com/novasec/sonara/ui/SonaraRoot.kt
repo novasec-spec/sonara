@@ -84,6 +84,7 @@ import com.novasec.sonara.ui.screens.FolderScreen
 import com.novasec.sonara.ui.screens.GenreScreen
 import com.novasec.sonara.ui.screens.HomeScreen
 import com.novasec.sonara.ui.screens.LibraryScreen
+import com.novasec.sonara.ui.screens.LyricsEditorScreen
 import com.novasec.sonara.ui.screens.MiniPlayer
 import com.novasec.sonara.ui.screens.MissingArtworkScreen
 import com.novasec.sonara.ui.screens.NowPlayingScreen
@@ -220,6 +221,10 @@ private fun MainShell(actions: UiActions) {
                     }
                     TagEditorScreen(ids.split(',').mapNotNull { it.toLongOrNull() }, back, albumMode = true)
                 }
+                composable(
+                    "lyrics/edit/{id}?tap={tap}",
+                    listOf(navArgument("id") { type = NavType.LongType }, navArgument("tap") { type = NavType.BoolType; defaultValue = false }),
+                ) { e -> LyricsEditorScreen(e.arguments?.getLong("id") ?: 0L, e.arguments?.getBoolean("tap") ?: false, back) }
                 composable("tags/{ids}") { e ->
                     val ids = e.arguments?.getString("ids").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
                     TagEditorScreen(ids, back)

@@ -20,6 +20,8 @@ val hasReleaseKey = releaseKeystoreFile.exists() && !releaseKeystorePassword.isN
 android {
     namespace = "com.novasec.sonara"
     compileSdk = 35
+    // On-device speech-to-text for auto lyrics (whisper.cpp) is native code.
+    ndkVersion = "27.3.13750724"
 
     defaultConfig {
         applicationId = "com.novasec.sonara"
@@ -28,6 +30,18 @@ android {
         versionCode = sonaraVersionCode
         versionName = sonaraVersionName
         vectorDrawables.useSupportLibrary = true
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_static")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.5"
+        }
     }
 
     signingConfigs {

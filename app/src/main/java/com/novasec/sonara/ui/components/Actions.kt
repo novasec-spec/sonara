@@ -79,6 +79,7 @@ object Routes {
     const val AUTOMATION = "settings/automation"
     const val WIDGETS = "settings/widgets"
     fun albumTags(albumId: Long) = "tags/album/$albumId"
+    fun lyricsEditor(songId: Long, tap: Boolean = false) = "lyrics/edit/$songId?tap=$tap"
     fun archive(id: String) = "discover/archive/${Uri.encode(id)}"
     fun tags(ids: List<Long>) = "tags/${ids.joinToString(",")}"
     fun album(id: Long) = "album/$id"

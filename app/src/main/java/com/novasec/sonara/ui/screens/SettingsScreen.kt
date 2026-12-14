@@ -9,6 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +87,7 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
     val lib by app.library.library.collectAsStateWithLifecycle()
     fun set(block: (Settings) -> Settings) { app.scope.launch { app.settings.update(block) } }
     var naming by remember { mutableStateOf(false) }
+    var autoOpen by remember { mutableStateOf(false) }
     var minDurOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -142,8 +148,18 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         }
 
         item { Group("Lyrics") }
-        item { Toggle(Ion.globe, "Look up lyrics online", "When a song has no lyrics of its own, ask LRCLIB, a free lyrics library. Sends the title, artist, album and length.", s.lyricsOnline) { v -> set { it.copy(lyricsOnline = v) } } }
-        item { Line(Ion.refresh, "Clear downloaded lyrics", "Look songs up on LRCLIB again. Lyrics you added stay.") { app.scope.launch { app.lyrics.clearDownloaded(); actions.toast("Downloaded lyrics cleared") } } }
+        item { Toggle(Ion.globe, "Look up lyrics online", "When a song has no lyrics of its own, ask LRCLIB and lyrics.ovh, two free lyrics sites. Sends the title, artist, album and length.", s.lyricsOnline) { v -> set { it.copy(lyricsOnline = v) } } }
+        item {
+            val model = com.novasec.sonara.auto.SpeechModels.byId(s.autoLyricsModel)
+            val have = app.autoLyrics.isDownloaded(model)
+            Line(Ion.sparkles, "Auto lyrics",
+                if (!app.autoLyrics.available) "Can't run on this phone"
+                else "Makes lyrics from a song's own audio, on your phone. Model: ${model.label}, ${model.sizeLabel}" +
+                    (if (have) ", downloaded" else ", not downloaded yet") + ". Language: ${com.novasec.sonara.auto.SpeechModels.languageLabel(s.autoLyricsLang)}.") {
+                if (app.autoLyrics.available) autoOpen = true
+            }
+        }
+        item { Line(Ion.refresh, "Clear downloaded lyrics", "Look songs up online again. Lyrics you added or SONARA made stay.") { app.scope.launch { app.lyrics.clearDownloaded(); actions.toast("Downloaded lyrics cleared") } } }
 
         item { Group("Library") }
         item {
@@ -165,7 +181,7 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         item {
             val sent = listOfNotNull(
                 "what you search for in Discover goes to Audius, the Internet Archive or Radio Browser".takeIf { s.onlineEnabled },
-                "song titles go to LRCLIB, for lyrics".takeIf { s.lyricsOnline },
+                "song titles go to LRCLIB and lyrics.ovh, for lyrics".takeIf { s.lyricsOnline },
             )
             Line(Ion.shield, "Your data",
                 if (sent.isEmpty()) "No account, and nothing is sent anywhere. Library, playlists and stats stay on this phone."
@@ -182,6 +198,8 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
             }
         }
     }
+
+    if (autoOpen) AutoLyricsSettingsDialog { autoOpen = false }
 
     if (naming) {
         var name by remember { mutableStateOf(s.userName) }
@@ -413,4 +431,53 @@ fun MissingArtworkScreen(onBack: () -> Unit) {
                 onClick = { actions.open(Routes.albumTags(a.id)) })
         }
     }
+}
+
+/** Auto lyrics settings: which speech model, the songs' language, and removing downloaded models. */
+@Composable
+private fun AutoLyricsSettingsDialog(onDismiss: () -> Unit) {
+    val app = LocalContext.current.container
+    val actions = LocalActions.current
+    val s by app.settings.settings.collectAsStateWithLifecycle()
+    var langOpen by remember { mutableStateOf(false) }
+    var downloaded by remember { mutableStateOf(app.autoLyrics.downloaded()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Auto lyrics") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("SONARA can listen to a song and write down its words, or time lyrics you already have. It runs on your phone with a speech model (OpenAI's Whisper, via whisper.cpp) that is downloaded once from Hugging Face when you first use it.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                Text("Speech model", style = MaterialTheme.typography.labelLarge)
+                com.novasec.sonara.auto.SpeechModels.all.forEach { m ->
+                    Row(Modifier.fillMaxWidth().clickable { app.scope.launch { app.settings.update { it.copy(autoLyricsModel = m.id) } } }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = s.autoLyricsModel == m.id, onClick = { app.scope.launch { app.settings.update { it.copy(autoLyricsModel = m.id) } } })
+                        Column {
+                            Text("${m.label}, ${m.sizeLabel}" + if (m in downloaded) " · downloaded" else "", style = MaterialTheme.typography.bodyMedium)
+                            Text(m.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Song language", style = MaterialTheme.typography.labelLarge)
+                Box {
+                    TextButton(onClick = { langOpen = true }) { Text(com.novasec.sonara.auto.SpeechModels.languageLabel(s.autoLyricsLang)) }
+                    DropdownMenu(expanded = langOpen, onDismissRequest = { langOpen = false }) {
+                        com.novasec.sonara.auto.SpeechModels.languages.forEach { (code, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { langOpen = false; app.scope.launch { app.settings.update { it.copy(autoLyricsLang = code) } } })
+                        }
+                    }
+                }
+                if (downloaded.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = {
+                        if (app.autoLyrics.busy()) actions.toast("Wait until SONARA finishes the lyrics it's making")
+                        else { app.autoLyrics.deleteModels(); downloaded = app.autoLyrics.downloaded(); actions.toast("Speech models removed") }
+                    }) { Text("Remove downloaded models (${downloaded.sumOf { it.bytes } / 1_000_000} MB)") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }

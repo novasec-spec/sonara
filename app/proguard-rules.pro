@@ -12,3 +12,6 @@
 -dontwarn javax.swing.**
 -dontwarn java.beans.**
 -dontwarn org.jaudiotagger.**
+
+# Auto lyrics: the native speech-to-text bridge is looked up by name from C++.
+-keep class com.novasec.sonara.auto.WhisperNative { *; }

@@ -41,6 +41,10 @@ data class Settings(
     val sleepFadeOut: Boolean = true,
     /** Off by default: SONARA only looks lyrics up on LRCLIB after the listener allows it. */
     val lyricsOnline: Boolean = false,
+    /** Speech model for auto lyrics: "tiny", "base" or "small" (downloaded only when the listener asks). */
+    val autoLyricsModel: String = "base",
+    /** Language the songs are sung in, as a two-letter code, or "auto" to let the model tell. */
+    val autoLyricsLang: String = "auto",
     /** Seconds the end of one song overlaps the start of the next; 0 turns crossfade off. */
     val crossfadeSec: Int = 0,
     /** Keeps albums played in order seamless (live albums, DJ mixes) even when crossfade is on. */
@@ -88,6 +92,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val statsHome = booleanPreferencesKey("stats_home")
         val sleepFade = booleanPreferencesKey("sleep_fade")
         val lyricsOnline = booleanPreferencesKey("lyrics_online")
+        val autoModel = stringPreferencesKey("auto_lyrics_model")
+        val autoLang = stringPreferencesKey("auto_lyrics_lang")
         val crossfade = intPreferencesKey("crossfade_sec")
         val crossfadeAlbums = booleanPreferencesKey("crossfade_skip_albums")
         val balance = floatPreferencesKey("balance")
@@ -129,6 +135,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             showStatsOnHome = p[K.statsHome] ?: true,
             sleepFadeOut = p[K.sleepFade] ?: true,
             lyricsOnline = p[K.lyricsOnline] ?: false,
+            autoLyricsModel = p[K.autoModel] ?: "base",
+            autoLyricsLang = p[K.autoLang] ?: "auto",
             crossfadeSec = (p[K.crossfade] ?: 0).coerceIn(0, 12),
             crossfadeSkipAlbums = p[K.crossfadeAlbums] ?: true,
             balance = (p[K.balance] ?: 0f).coerceIn(-1f, 1f),
@@ -171,6 +179,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             p[K.statsHome] = n.showStatsOnHome
             p[K.sleepFade] = n.sleepFadeOut
             p[K.lyricsOnline] = n.lyricsOnline
+            p[K.autoModel] = n.autoLyricsModel
+            p[K.autoLang] = n.autoLyricsLang
             p[K.crossfade] = n.crossfadeSec.coerceIn(0, 12)
             p[K.crossfadeAlbums] = n.crossfadeSkipAlbums
             p[K.balance] = n.balance.coerceIn(-1f, 1f)
