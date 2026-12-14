@@ -13,15 +13,15 @@ jobs:
           curl -sL -o tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin
           bash scripts/make-voice-audio.sh voice
           for f in voice/*.mp3; do ffmpeg -loglevel error -y -i "$f" -ac 1 -ar 16000 -af highpass=f=120,lowpass=f=7200 "${f%.mp3}.wav"; done
-          P=$'Every river finds its way to the ocean\nBright stars are shining over the city\nHold on to the dreams you carry\nTomorrow brings another chance to sing'
-          ./wb/bin/whisper-cli -m tiny.bin -f "voice/07 Spoken Lines.wav" -l auto -ojf -of noprompt -t 2 2>/dev/null >/dev/null
-          ./wb/bin/whisper-cli -m tiny.bin -f "voice/07 Spoken Lines.wav" -l auto --prompt "$P" -ojf -of prompt -t 2 2>/dev/null >/dev/null
-          ./wb/bin/whisper-cli -m tiny.bin -f "voice/06 Spoken Story.wav" -l auto -ojf -of story -t 2 2>/dev/null >/dev/null
-          for j in noprompt prompt story; do echo "=== $j"; python3 -c "
-          import json,sys
-          d=json.load(open('$j.json'))
+          ./wb/bin/whisper-cli --help 2>&1 | grep -i "flash\|dtw"
+          for m in "" "-dtw tiny"; do for f in "07 Spoken Lines" "06 Spoken Story"; do
+            echo "=== $f $m"
+            ./wb/bin/whisper-cli -m tiny.bin -f "voice/$f.wav" -l auto -ojf -of out -t 2 -nfa $m 2>&1 | grep -i "dtw\|error" | head -3
+            python3 -c "
+          import json
+          d=json.load(open('out.json'))
           for s in d['transcription']:
               print('SEG', s['offsets']['from'], s['offsets']['to'], repr(s['text']))
               for t in s.get('tokens',[]):
-                  print('  TOK', t['id'], t['offsets']['from'], t['offsets']['to'], round(t['p'],2), repr(t['text']))
-          "; done
+                  if t['id'] < 50257: print('  TOK', t['offsets']['from'], t['offsets']['to'], t.get('t_dtw'), repr(t['text']))
+          "; done; done
