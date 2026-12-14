@@ -86,9 +86,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
           mkdir -p smoke && gh release download latest --pattern 'sonara-*.apk' --dir smoke
           bash scripts/make-test-audio.sh smoke/audio
+          bash scripts/make-voice-audio.sh smoke/voice
 
       - name: Run on Android 14 emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -106,5 +107,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls smoke/out || true
-          if ls smoke/out/*.png >/dev/null 2>&1; then gh release upload latest smoke/out/*.png smoke/out/*.txt --clobber; fi
+          if ls smoke/out/*.png >/dev/null 2>&1; then
+            find smoke/out -maxdepth 1 \( -name '*.png' -o -name '*.txt' \) -size +0 -print0 | xargs -0 gh release upload latest --clobber
+          fi
           cat smoke/out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true

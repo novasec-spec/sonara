@@ -520,13 +520,134 @@ ffprobe -v error -show_streams "$out/low-tide.flac" > "$out/low-tide-streams.txt
 check "The new cover is saved inside the album's FLAC file" "grep -q 'codec_type=video' '$out/low-tide-streams.txt'"
 adb shell input keyevent KEYCODE_BACK ; sleep 1
 
+# Lyrics upgrade: SONARA hears lyrics from the song, times plain lyrics, and the tap-along editor.
+# Two spoken test songs (espeak-ng voice, sentences at known times) are added only now, so earlier counts stay the same.
+ui_tap_desc_exact() { # tap the first node whose content-desc is exactly $1
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" "$1" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if (n.get("content-desc") or "") == sys.argv[2]:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2); break
+PY2
+)
+  if [ -n "$xy" ]; then adb shell input tap $xy; note "tapped button '$1' at $xy"; return 0; fi
+  note "could not find button '$1'"; return 1
+}
+open_now_playing() { # tap the mini player's title area, left of its Pause or Play button
+  dump
+  local xy
+  xy=$(python3 - "$out/ui.xml" <<'PY2'
+import re, sys, xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).getroot().iter("node"):
+    if (n.get("content-desc") or "") in ("Pause", "Play"):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))); print(x1 // 2, (y1 + y2) // 2); break
+PY2
+)
+  [ -n "$xy" ] && adb shell input tap $xy; sleep 3
+}
+show_lyrics() { dump; grep -q 'content-desc="Hide lyrics"' "$out/ui.xml" || ui_tap_desc_exact "Lyrics"; sleep 4; }
+wait_auto() { # wait up to $2 seconds for SONARA to finish auto lyrics for song $1
+  local i
+  for i in $(seq 1 $(( $2 / 5 ))); do
+    adb logcat -d -s SonaraAutoLyrics:* > "$out/auto-lyrics.txt" 2>/dev/null || true
+    grep -q "finished $1: ok=" "$out/auto-lyrics.txt" && return 0
+    sleep 5
+  done
+  return 1
+}
+play_song() { # play song $1 from the Songs list and open its lyrics on Now Playing
+  adb shell am start -n $pkg/.ui.MainActivity >/dev/null 2>&1 ; sleep 2
+  ui_tap "Library" ; sleep 2 ; ui_tap "Songs" ; sleep 2
+  ui_scroll_tap "$1" ; sleep 3
+  open_now_playing ; show_lyrics
+}
+adb shell mkdir -p /sdcard/Music/SonaraTest
+for f in "$dir"/voice/*; do adb push "$f" /sdcard/Music/SonaraTest/ >/dev/null; done
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
+sleep 3
+adb shell am start -n $pkg/.ui.MainActivity >/dev/null 2>&1 ; sleep 2
+ui_tap "Library" ; sleep 2 ; ui_tap_desc_exact "Rescan library" ; sleep 6
+adb logcat -d > "$out/logcat-before-lyrics.txt" ; adb logcat -c
+
+# 1) No lyrics anywhere: SONARA listens to the song and writes the words down
+play_song "Spoken Story" ; shot 43-lyrics-missing
+dump
+check "A song with no lyrics offers to make them from the song" "grep -q 'Make lyrics from the song' '$out/ui.xml'"
+ui_tap_exact "Make lyrics from the song" ; sleep 2 ; shot 44-auto-lyrics-dialog
+dump
+check "The auto lyrics dialog lists the speech models" "grep -q 'Tiny, 32 MB' '$out/ui.xml' && grep -q 'Base, 60 MB' '$out/ui.xml'"
+ui_tap "Tiny, 32 MB" ; sleep 1
+ui_tap_exact "Download and start" ; sleep 15 ; shot 45-auto-lyrics-working
+wait_auto "Spoken Story" 600 || note "auto lyrics did not finish in time"
+sleep 3 ; shot 46-auto-lyrics-result ; dump
+cp "$out/auto-lyrics.txt" "$out/auto-lyrics-hear.txt" 2>/dev/null || true
+check "The speech model downloads and passes its checksum" "grep -q 'downloaded ggml-tiny-q5_1.bin' '$out/auto-lyrics.txt'"
+check "SONARA finishes making lyrics from the song" "grep -q 'finished Spoken Story: ok=true' '$out/auto-lyrics.txt'"
+heard=$(grep -o 'line \[.*' "$out/auto-lyrics-hear.txt" | tr 'A-Z' 'a-z' || true)
+hits=0; for w in fox lazy dog shells shore music morning walk evening sky; do echo "$heard" | grep -q "$w" && hits=$((hits+1)); done
+note "words heard out of 10 checked: $hits"
+check "The lyrics SONARA heard match the spoken words (at least 6 of 10 key words)" "[ $hits -ge 6 ]"
+check "Now Playing shows the heard lyrics with their source" "grep -q 'Heard by SONARA' '$out/ui.xml'"
+
+# 2) Plain lyrics with no times: SONARA times them to the song
+play_song "Spoken Lines" ; shot 47-plain-lyrics
+dump
+check "Plain lyrics offer Auto-sync and Tap along" "grep -q 'Auto-sync' '$out/ui.xml' && grep -q 'Tap along' '$out/ui.xml'"
+ui_tap_exact "Auto-sync" ; sleep 2 ; shot 48-sync-dialog
+ui_tap_exact "Start" ; sleep 10
+wait_auto "Spoken Lines" 600 || note "auto-sync did not finish in time"
+sleep 3 ; shot 49-synced-lyrics ; dump
+cp "$out/auto-lyrics.txt" "$out/auto-lyrics-sync.txt" 2>/dev/null || true
+check "SONARA times the plain lyrics to the song" "grep -q 'finished Spoken Lines: ok=true' '$out/auto-lyrics.txt'"
+python3 - "$out/auto-lyrics-sync.txt" > "$out/sync-times.txt" <<'PY2' || true
+import re, sys
+want = {"Every river": 3.0, "Bright stars": 10.0, "Hold on": 17.0, "Tomorrow brings": 24.0}
+got = {}
+for line in open(sys.argv[1], errors="replace"):
+    m = re.search(r"line \[(\d+):(\d+\.\d+)\] (.*)", line)
+    if m:
+        for k in want:
+            if m.group(3).strip().startswith(k) and k not in got:
+                got[k] = int(m.group(1)) * 60 + float(m.group(2))
+ok = 0
+for k, t in want.items():
+    g = got.get(k); good = g is not None and abs(g - t) <= 1.5; ok += good
+    print(f"{k}: expected {t:.1f} s, got {'none' if g is None else f'{g:.2f} s'} {'ok' if good else 'off'}")
+print(f"OK {ok}")
+PY2
+cat "$out/sync-times.txt" >> "$log"
+check "Auto-sync puts every line within 1.5 seconds of when it's sung" "grep -q '^OK 4' '$out/sync-times.txt'"
+check "Now Playing shows the synced lyrics as timed by SONARA" "grep -q 'Timed by SONARA' '$out/ui.xml'"
+
+# 3) Tap-along editor: retime the heard lyrics by hand and save them
+play_song "Spoken Story"
+ui_tap_desc_exact "Lyrics options" ; sleep 2 ; shot 50-lyrics-menu
+ui_tap_exact "Edit lyrics" ; sleep 3 ; shot 51-lyrics-editor
+dump
+check "The lyrics editor opens with the words" "grep -q 'Timing' '$out/ui.xml' && grep -qi 'fox' '$out/ui.xml'"
+ui_tap_exact "Timing" ; sleep 2
+dump; grep -q 'content-desc="Play"' "$out/ui.xml" && ui_tap_desc_exact "Play"
+ui_tap_exact "Clear all times" ; sleep 1
+for _ in 1 2 3; do ui_tap_exact "Time this line" ; sleep 2; done
+shot 52-tapping-along ; dump
+check "Tapping along stamps the lines" "[ \$(grep -o '[0-9][0-9]:[0-9][0-9]\.[0-9][0-9]' '$out/ui.xml' | wc -l) -ge 3 ]"
+ui_tap_exact "Save" ; sleep 3 ; shot 53-lyrics-saved
+dump
+check "Saved lyrics show as added by you" "grep -q 'Added by you' '$out/ui.xml'"
+adb logcat -d > "$out/logcat-lyrics.txt"
+check "No crash during the lyrics checks" "! grep -q 'FATAL EXCEPTION' '$out/logcat-lyrics.txt'"
+adb shell input keyevent KEYCODE_BACK ; sleep 1
+
 adb shell cmd statusbar expand-notifications; sleep 2; shot 07-notification
 adb shell cmd statusbar collapse
 
 ui_tap "Search" ; sleep 2 ; shot 08-search
 
 adb logcat -d > "$out/logcat.txt"
-check "No crash in the log" "! grep -q 'FATAL EXCEPTION' '$out/logcat.txt'"
+check "No crash in the log" "! grep -q 'FATAL EXCEPTION' '$out/logcat.txt' '$out/logcat-before-lyrics.txt'"
 grep -A20 'FATAL EXCEPTION' "$out/logcat.txt" >> "$log" || true
 check "App still running at the end" "adb shell pidof $pkg >/dev/null"
 
