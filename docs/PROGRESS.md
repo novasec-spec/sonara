@@ -60,9 +60,9 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 ## Lyrics upgrade: auto lyrics, timing, more sources
 | Area | Status | Notes |
 |---|---|---|
-| Make lyrics from the song (on-device whisper.cpp) | done | text clean-up unit tested; emulator test downloads Tiny, checks its SHA-256 and has SONARA write down a spoken test song |
-| Time plain lyrics automatically | done | word matching unit tested with mishearings, noisy intros and missing lines; emulator test times four spoken lines and checks each is within 1.5 s |
-| Tap-along lyrics editor (write, paste, edit, time by hand) | done | timing helpers unit tested; emulator test stamps lines while the song plays and saves |
+| Make lyrics from the song (on-device whisper.cpp) | done | text clean-up unit tested; build 29 emulator test downloaded Tiny (SHA-256 checked) and wrote down a 32 s robot-voiced test song in 30 s, every line within about 0.2 s except the first (fixed in build 30, not yet emulator tested). It heard 5 of 10 key words right ("roundfax" for "brown fox") |
+| Time plain lyrics automatically | built | matching unit tested and checked on real speech-model output from GitHub's servers (93 to 100% of words matched). Build 29's emulator run matched only 21% because the model's "no speech" guess threw lines away; fixed in build 30 with attention-based (DTW) word timing, not yet emulator tested |
+| Tap-along lyrics editor (write, paste, edit, time by hand) | built | timing helpers unit tested; build 29 screenshots show the editor and Timing tab working; the automated tap-along check is fixed in build 30's test but not yet run |
 | lyrics.ovh as a second free lookup | built | reached from GitHub's servers during development; not checked inside the app |
 | Settings: model, language, remove models | built | |
 
@@ -78,4 +78,6 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 - Build 26 (2026-12-13): 56 of 57 emulator smoke checks pass, adding the Shuffle all shortcut, the wake-up alarm firing on time, stop after this song, all seven widgets listed, the large widget placed on the home screen with a working Next button, and an album renamed with a new cover. The one miss is the test failing to read the home screen's button labels; its screenshot shows the widget correctly showing Pause.
 - Builds 19 to 26 (2026-12-13): milestone 5. The new emulator checks found two real bugs that are now fixed: the large artwork widget showed "Can't load widget" on the home screen (a spacer the launcher can't draw), and a widget placed while music played showed Play instead of Pause.
 - Not yet checked anywhere: Play when headphones or Bluetooth connect (the emulator has no headphones), the recently played and favourites widgets on a real home screen, scheduled playback across a real reboot, hearing the balance or the crossfade by ear, sharing the Wrapped picture, pressing widget buttons, LRCLIB lookups, Discover search, "Download all" on a whole album, an Audius download, and radio on mobile data.
+- Build 29 (2026-12-14): 65 of 71 emulator checks pass; all earlier checks except the known home-screen read, plus the auto lyrics download, hearing and source label. Misses: key words heard (5 of 10, bar was 6), auto-sync timing, and three editor checks that were test mistakes.
+- Build 30 (2026-12-14): built and unit tested (19 auto lyrics tests). Its emulator test could not start: GitHub stopped running jobs on the account for a billing or spending-limit problem.
 - The development sandbox cannot reach Google's Maven, so every build runs on GitHub Actions.
