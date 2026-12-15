@@ -137,6 +137,9 @@ dependencies {
     // Reads and writes tags in MP3, FLAC, Ogg, Opus, M4A and more (LGPL 2.1, used unmodified).
     implementation("net.jthink:jaudiotagger:3.0.1")
 
+    // Frosted glass: real background blur on Android 12+, a soft tint below that.
+    implementation("dev.chrisbanes.haze:haze:1.6.10")
+
     testImplementation("junit:junit:4.13.2")
     // Android ships org.json; plain JVM unit tests need a real copy to test the online parsers.
     testImplementation("org.json:json:20240303")

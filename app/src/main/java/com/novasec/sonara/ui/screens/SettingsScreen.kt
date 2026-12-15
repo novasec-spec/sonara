@@ -2,6 +2,9 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.glassOn
+import com.novasec.sonara.ui.components.GlassIcon
+import com.novasec.sonara.ui.components.bottomSpace
 import android.app.Activity
 import android.os.Build
 import android.provider.MediaStore
@@ -91,7 +94,7 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
     var minDurOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(32.dp)) {
         item { ScreenTitle("Settings", Modifier.statusBarsPadding(), onBack = onBack) }
 
         item { Group("Appearance") }
@@ -119,6 +122,7 @@ fun SettingsScreen(onBack: (() -> Unit)?) {
         }
         item { Toggle(Ion.palette, "Colours from artwork", "Now Playing takes its colours from the album cover", s.artworkColors) { v -> set { it.copy(artworkColors = v) } } }
         item { Toggle(Ion.image, "Blurred artwork background", if (Build.VERSION.SDK_INT >= 31) "Soft blur behind Now Playing" else "Needs Android 12 or newer", s.blurBackground, enabled = Build.VERSION.SDK_INT >= 31) { v -> set { it.copy(blurBackground = v) } } }
+        item { Toggle(Ion.sparkles, "Glass look", "Frosted floating bottom bar, glass cards and icon bubbles", s.glassLook) { v -> set { it.copy(glassLook = v) } } }
         item { Toggle(Ion.pulse, "Reduce motion", "Fewer animations", s.reducedMotion) { v -> set { it.copy(reducedMotion = v) } } }
         item { Toggle(Ion.list, "Compact lists", "Fit more songs on screen", s.compactLists) { v -> set { it.copy(compactLists = v) } } }
         item { Toggle(Ion.stats, "Listening stats on Home", "Today, this week and your streak", s.showStatsOnHome) { v -> set { it.copy(showStatsOnHome = v) } } }
@@ -311,8 +315,8 @@ internal fun Toggle(icon: Int, title: String, subtitle: String, value: Boolean, 
         Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!value) }.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Ic(icon, null, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(18.dp))
+        GlassIcon(icon, null, size = 19.dp, bubble = 36.dp)
+        Spacer(Modifier.width(if (glassOn) 14.dp else 18.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -325,8 +329,8 @@ internal fun Toggle(icon: Int, title: String, subtitle: String, value: Boolean, 
 @Composable
 internal fun Line(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Ic(icon, null, size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(18.dp))
+        GlassIcon(icon, null, size = 19.dp, bubble = 36.dp)
+        Spacer(Modifier.width(if (glassOn) 14.dp else 18.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -339,7 +343,7 @@ fun ExcludedFoldersScreen(onBack: () -> Unit) {
     val app = LocalContext.current.container
     val s by app.settings.settings.collectAsStateWithLifecycle()
     val lib by app.library.library.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item {
             ScreenTitle("Hidden folders", Modifier.statusBarsPadding(), onBack = onBack)
             Text("Songs in hidden folders don't show anywhere in SONARA. Nothing is deleted.",
@@ -370,7 +374,7 @@ fun DuplicatesScreen(onBack: () -> Unit) {
         if (r.resultCode == Activity.RESULT_OK) { actions.toast("Deleted"); app.scope.launch { app.library.refresh() } }
     }
     val context = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item {
             ScreenTitle("Duplicates", Modifier.statusBarsPadding(), onBack = onBack)
             Text(
@@ -416,7 +420,7 @@ fun MissingArtworkScreen(onBack: () -> Unit) {
             checked++
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item {
             ScreenTitle("Missing artwork", Modifier.statusBarsPadding(), onBack = onBack)
             Text(

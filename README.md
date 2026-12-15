@@ -37,6 +37,7 @@ Every push to `main` builds a signed APK and publishes it to the **latest** pre-
   - *Shortcuts*: long-press the app icon for Shuffle all, Favorites, Resume and Search, or put any of the first three on the home screen as its own button.
 - **Album editing** (milestone 5): the pencil on an album page edits the album name, album artist, artist, genre and year of every song in it at once, and sets or removes the cover picture inside the files (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, DSF). Albums without a cover in Settings > Library open straight into this editor.
 - **Personalisation**: system / light / dark / AMOLED themes, 8 accent colours, artwork colours, compact lists, reduced motion.
+- **Glass look** (Dec 15, on by default, Settings > Appearance > Glass look): a floating frosted-glass tab bar and mini player that blur the list scrolling underneath (real blur on Android 12 and newer, a soft tint on older phones), glass icon bubbles in Settings, stat tiles, empty screens and Now Playing, glass cards on Home and Stats, and a glass app icon. Switching it off brings back the previous solid look.
 
 ## Planned next
 

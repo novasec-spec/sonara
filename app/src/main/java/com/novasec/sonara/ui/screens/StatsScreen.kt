@@ -1,5 +1,7 @@
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.glassCard
+import com.novasec.sonara.ui.components.bottomSpace
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +94,7 @@ fun StatsScreen(onBack: () -> Unit) {
     val daily = remember(slices, chartDays) { StatsLogic.dailyTotals(slices.map { TimedListen(it.startedAt, it.listenedMs) }, today, chartDays, zone) }
     val activeDays = remember(slices) { slices.map { StatsLogic.day(it.startedAt, zone) }.toSet().size }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item {
             ScreenTitle("Your listening", Modifier.statusBarsPadding(), onBack = onBack) {
                 TextButton(onClick = { actions.open(Routes.WRAPPED) }) {
@@ -179,7 +181,7 @@ private fun DailyChart(daily: List<Pair<LocalDate, Long>>, labels: Boolean) {
     val color = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
     val max = (daily.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(60_000L)
-    Column(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp).glassCard(RoundedCornerShape(20.dp)).padding(16.dp)) {
         Text("Most in a day: ${Format.listening(daily.maxOfOrNull { it.second } ?: 0)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Canvas(Modifier.fillMaxWidth().height(120.dp)) {

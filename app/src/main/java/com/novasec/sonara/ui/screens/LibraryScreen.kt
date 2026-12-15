@@ -2,6 +2,8 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.bottomSpace
+import com.novasec.sonara.ui.components.verticalSpace
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,7 +127,7 @@ private fun SongsTab() {
     if (lib.loaded && sorted.isEmpty()) {
         NoMusic(); return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(contentPadding = bottomSpace(24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${Format.songs(sorted.size)} · ${Format.listening(sorted.sumOf { it.durationMs })}", style = MaterialTheme.typography.bodyMedium,
@@ -176,7 +178,7 @@ private fun AlbumsTab() {
     val actions = LocalActions.current
     val lib by app.library.library.collectAsStateWithLifecycle()
     if (lib.loaded && lib.albums.isEmpty()) { NoMusic(); return }
-    LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = verticalSpace(12.dp, horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(lib.albums, key = { it.id }) { a -> AlbumCard(a, onClick = { actions.open(Routes.album(a.id)) }, width = null) }
     }
 }
@@ -187,7 +189,7 @@ private fun ArtistsTab() {
     val actions = LocalActions.current
     val lib by app.library.library.collectAsStateWithLifecycle()
     if (lib.loaded && lib.artists.isEmpty()) { NoMusic(); return }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(contentPadding = verticalSpace(8.dp)) {
         items(lib.artists, key = { it.name }) { a ->
             ListLine(
                 title = a.name,
@@ -205,7 +207,7 @@ private fun FoldersTab() {
     val actions = LocalActions.current
     val lib by app.library.library.collectAsStateWithLifecycle()
     if (lib.loaded && lib.folders.isEmpty()) { NoMusic(); return }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(contentPadding = verticalSpace(8.dp)) {
         items(lib.folders, key = { it.path }) { f ->
             ListLine(
                 title = f.name, subtitle = "${Format.songs(f.songs.size)} · ${f.path}",
@@ -225,7 +227,7 @@ private fun GenresTab() {
         EmptyState(Ion.layers, "No genres yet", "Genres come from the tags inside your files. Songs without a genre tag won't show here.")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(contentPadding = verticalSpace(8.dp)) {
         items(lib.genres, key = { it.name }) { g ->
             ListLine(
                 title = g.name, subtitle = Format.songs(g.songs.size),
@@ -258,7 +260,7 @@ private fun PlaylistsTab() {
             actions.toast("Imported \"$name\": ${found.size} of ${entries.size} songs found")
         }
     }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(contentPadding = verticalSpace(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilledTonalButton(onClick = { creating = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {

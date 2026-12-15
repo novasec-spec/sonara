@@ -1,5 +1,6 @@
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.bottomSpace
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -77,7 +78,7 @@ fun WidgetsScreen(onBack: () -> Unit) {
     val canPin = Build.VERSION.SDK_INT >= 26 && mgr?.isRequestPinAppWidgetSupported == true
     val info = remember(refresh) { SonaraWidgets.load(context) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(32.dp)) {
         item {
             ScreenTitle("Widgets", Modifier.statusBarsPadding(), onBack = onBack)
             Text(

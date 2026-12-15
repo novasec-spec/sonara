@@ -2,6 +2,12 @@
 
 package com.novasec.sonara.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import com.novasec.sonara.ui.components.glassEdge
+import com.novasec.sonara.ui.components.glassCard
+import com.novasec.sonara.ui.components.glassOn
+import com.novasec.sonara.ui.components.GlassIcon
+import com.novasec.sonara.ui.components.bottomSpace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +102,7 @@ fun HomeScreen() {
         StatsLogic.dailyTotals(slices.map { TimedListen(it.startedAt, it.listenedMs) }, today, 7, zone).sumOf { it.second }
     }
 
-    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = bottomSpace(24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("SONARA", style = Wordmark, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
@@ -233,7 +239,8 @@ private fun QuickChip(icon: Int, label: String, onClick: () -> Unit) {
         label = { Text(label) },
         leadingIcon = { Ic(icon, null, size = 16.dp, tint = MaterialTheme.colorScheme.primary) },
         shape = RoundedCornerShape(14.dp),
-        colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = if (glassOn) Modifier.glassCard(RoundedCornerShape(14.dp)) else Modifier,
+        colors = AssistChipDefaults.assistChipColors(containerColor = if (glassOn) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer),
         border = null,
     )
 }
@@ -254,7 +261,10 @@ private fun SongShelf(title: String, songs: List<Song>, source: String, onMore: 
 private fun ContinueCard(song: Song, onPlay: () -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), MaterialTheme.colorScheme.surfaceContainer)))
+            .then(
+                if (glassOn) Modifier.glassCard(RoundedCornerShape(20.dp), accent = MaterialTheme.colorScheme.primary, accentAmount = 0.22f)
+                else Modifier.background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), MaterialTheme.colorScheme.surfaceContainer))),
+            )
             .clickable(onClick = onPlay).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -275,6 +285,7 @@ private fun MixCard(songs: List<Song>, onPlay: () -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
             .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))))
+            .then(if (glassOn) Modifier.glassEdge(RoundedCornerShape(22.dp)) else Modifier)
             .clickable(onClick = onPlay).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -294,8 +305,8 @@ private fun MixCard(songs: List<Song>, onPlay: () -> Unit) {
 
 @Composable
 fun StatTile(label: String, value: String, icon: Int, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
-        Ic(icon, null, size = 18.dp, tint = MaterialTheme.colorScheme.primary)
+    Column(modifier.glassCard(RoundedCornerShape(18.dp)).padding(14.dp)) {
+        GlassIcon(icon, null, size = 17.dp, bubble = 32.dp, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(8.dp))
         Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -2,6 +2,9 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.glassOn
+import com.novasec.sonara.ui.components.GlassIcon
+import com.novasec.sonara.ui.components.bottomSpace
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -145,7 +148,8 @@ private fun DiscoverOff(onTurnOn: () -> Unit) {
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(88.dp).clip(CircleShape).background(primary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        if (glassOn) GlassIcon(Ion.compass, null, size = 42.dp, bubble = 88.dp, tint = primary, selected = true)
+        else Box(Modifier.size(88.dp).clip(CircleShape).background(primary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Ic(Ion.compass, null, size = 42.dp, tint = primary)
         }
         Spacer(Modifier.height(20.dp))
@@ -229,7 +233,7 @@ private fun DiscoverOn() {
                     value = Loadable.Loading
                     value = load { app.online.archiveSearch(query.ifBlank { null }) }
                 }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
                     item { ListHeading(if (query.isBlank()) "Most downloaded netlabel albums" else "Albums matching “$query”") }
                     when (val s = state) {
                         Loadable.Loading -> item { LoadingRow() }
@@ -296,7 +300,7 @@ private fun TrackList(
     val st by app.player.state.collectAsStateWithLifecycle()
     val downloading by app.online.downloading.collectAsStateWithLifecycle()
     val download = rememberDownloader()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item { header() }
         when (state) {
             Loadable.Loading -> item { LoadingRow() }
@@ -394,7 +398,7 @@ fun ArchiveAlbumScreen(id: String, onBack: () -> Unit) {
     }
     val tracks = (state as? Loadable.Ready)?.value.orEmpty()
     val first = tracks.firstOrNull()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item { ScreenTitle(first?.album ?: "Album", onBack = onBack) }
         item {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

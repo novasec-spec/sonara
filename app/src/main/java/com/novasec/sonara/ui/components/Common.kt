@@ -165,7 +165,9 @@ fun PlayShuffleRow(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier
 @Composable
 fun EmptyState(icon: Int, title: String, body: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
+        if (glassOn) {
+            GlassIcon(icon, null, size = 32.dp, bubble = 72.dp, tint = MaterialTheme.colorScheme.primary)
+        } else Box(
             Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) { Ic(icon, null, size = 32.dp, tint = MaterialTheme.colorScheme.primary) }

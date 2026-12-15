@@ -2,6 +2,7 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.bottomSpace
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -98,7 +99,7 @@ fun SearchScreen() {
     val folders = remember(lib, debounced) { if (debounced.isEmpty()) emptyList() else lib.folders.filter { LibraryLogic.matches(it.name, debounced) } }
     fun commit() { if (query.isNotBlank()) app.userData.addSearch(query); focus.clearFocus() }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item {
             Text("Search", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 8.dp))
             TextField(

@@ -2,6 +2,7 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.bottomSpace
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -129,7 +130,7 @@ private fun SongListPage(
     val actions = LocalActions.current
     val st by app.player.state.collectAsStateWithLifecycle()
     val favs by app.userData.favoriteSet.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(24.dp)) {
         item {
             CollectionHeader(title, "$subtitle${if (songs.isNotEmpty()) " · " + Format.listening(songs.sumOf { it.durationMs }) else ""}", cover, onBack, round, icon, menu)
             if (songs.isNotEmpty()) PlayShuffleRow(onPlay = { app.player.play(songs, 0, source) }, onShuffle = { app.player.shuffleAll(songs, source) })
@@ -367,7 +368,7 @@ private fun PlaylistEditor(name: String, initial: List<Song>, onDone: (List<Song
             Text("Edit \"$name\"", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextButton(onClick = { onDone(items.toList()) }) { Text("Save") }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = bottomSpace(24.dp)) {
             itemsIndexed(items, key = { i, s -> "${s.id}-$i" }) { i, s ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Artwork(s, Modifier.size(44.dp), shape = RoundedCornerShape(10.dp))

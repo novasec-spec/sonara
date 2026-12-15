@@ -26,6 +26,7 @@ data class Settings(
     val accent: Int = 0,
     val artworkColors: Boolean = true,
     val blurBackground: Boolean = true,
+    val glassLook: Boolean = true,
     val reducedMotion: Boolean = false,
     val compactLists: Boolean = false,
     val userName: String = "",
@@ -78,6 +79,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val accent = intPreferencesKey("accent")
         val artworkColors = booleanPreferencesKey("artwork_colors")
         val blur = booleanPreferencesKey("blur")
+        val glass = booleanPreferencesKey("glass_look")
         val reducedMotion = booleanPreferencesKey("reduced_motion")
         val compact = booleanPreferencesKey("compact")
         val userName = stringPreferencesKey("user_name")
@@ -121,6 +123,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             accent = p[K.accent] ?: 0,
             artworkColors = p[K.artworkColors] ?: true,
             blurBackground = p[K.blur] ?: true,
+            glassLook = p[K.glass] ?: true,
             reducedMotion = p[K.reducedMotion] ?: false,
             compactLists = p[K.compact] ?: false,
             userName = p[K.userName] ?: "",
@@ -165,6 +168,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             p[K.accent] = n.accent
             p[K.artworkColors] = n.artworkColors
             p[K.blur] = n.blurBackground
+            p[K.glass] = n.glassLook
             p[K.reducedMotion] = n.reducedMotion
             p[K.compact] = n.compactLists
             p[K.userName] = n.userName

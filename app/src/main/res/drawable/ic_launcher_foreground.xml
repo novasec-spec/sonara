@@ -1,43 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Glass look (Dec 2026): a frosted glass disc with a light rim and sheen, and the SONARA sonar mark on it.
+     The earlier mark is kept as ic_launcher_foreground_classic.xml. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="0" android:translateY="0">
-        <path android:pathData="M54,54m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0">
-            <aapt:attr name="android:fillColor">
-                <gradient android:type="linear" android:startX="40" android:startY="40" android:endX="68" android:endY="68">
-                    <item android:offset="0" android:color="#FF9B7CFF"/>
-                    <item android:offset="1" android:color="#FFFF6B8A"/>
-                </gradient>
-            </aapt:attr>
-        </path>
-        <path android:pathData="M42,42 A17,17 0 0,1 66,42 M42,66 A17,17 0 0,0 66,66"
-            android:strokeWidth="4.5" android:strokeLineCap="round" android:fillColor="#00000000">
-            <aapt:attr name="android:strokeColor">
-                <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="72" android:endY="72">
-                    <item android:offset="0" android:color="#FF9B7CFF"/>
-                    <item android:offset="1" android:color="#FFFF6B8A"/>
-                </gradient>
-            </aapt:attr>
-        </path>
-        <path android:pathData="M35,35 A27,27 0 0,1 73,35 M35,73 A27,27 0 0,0 73,73"
-            android:strokeWidth="4.5" android:strokeLineCap="round" android:fillColor="#00000000" android:strokeAlpha="0.75">
-            <aapt:attr name="android:strokeColor">
-                <gradient android:type="linear" android:startX="30" android:startY="30" android:endX="78" android:endY="78">
-                    <item android:offset="0" android:color="#FF9B7CFF"/>
-                    <item android:offset="1" android:color="#FFFF6B8A"/>
-                </gradient>
-            </aapt:attr>
-        </path>
-        <path android:pathData="M28,28 A37,37 0 0,1 80,28 M28,80 A37,37 0 0,0 80,80"
-            android:strokeWidth="4.5" android:strokeLineCap="round" android:fillColor="#00000000" android:strokeAlpha="0.45">
-            <aapt:attr name="android:strokeColor">
-                <gradient android:type="linear" android:startX="24" android:startY="24" android:endX="84" android:endY="84">
-                    <item android:offset="0" android:color="#FF9B7CFF"/>
-                    <item android:offset="1" android:color="#FFFF6B8A"/>
-                </gradient>
-            </aapt:attr>
-        </path>
-    </group>
+    <!-- Frosted disc -->
+    <path android:pathData="M54,54m-31,0a31,31 0,1 1,62 0a31,31 0,1 1,-62 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="30" android:startY="26" android:endX="78" android:endY="84">
+                <item android:offset="0" android:color="#52FFFFFF"/>
+                <item android:offset="0.55" android:color="#1FFFFFFF"/>
+                <item android:offset="1" android:color="#2EFFFFFF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Sheen on the top half -->
+    <path android:pathData="M25,52 A29,29 0 0,1 83,52 C72,46 36,46 25,52 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="24" android:endX="54" android:endY="52">
+                <item android:offset="0" android:color="#47FFFFFF"/>
+                <item android:offset="1" android:color="#00FFFFFF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Light rim -->
+    <path android:pathData="M54,54m-31,0a31,31 0,1 1,62 0a31,31 0,1 1,-62 0"
+        android:strokeWidth="1.3" android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="28" android:startY="24" android:endX="80" android:endY="86">
+                <item android:offset="0" android:color="#D9FFFFFF"/>
+                <item android:offset="0.5" android:color="#26FFFFFF"/>
+                <item android:offset="1" android:color="#66FFFFFF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Sonar mark -->
+    <path android:pathData="M54,54m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="48" android:startY="48" android:endX="60" android:endY="60">
+                <item android:offset="0" android:color="#FFFFFFFF"/>
+                <item android:offset="1" android:color="#FFFFC2D0"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M45.5,45.5 A12,12 0 0,1 62.5,45.5 M45.5,62.5 A12,12 0 0,0 62.5,62.5"
+        android:strokeWidth="3.6" android:strokeLineCap="round" android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="42" android:startY="42" android:endX="66" android:endY="66">
+                <item android:offset="0" android:color="#FFFFFFFF"/>
+                <item android:offset="1" android:color="#FFFFC2D0"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M39.9,39.9 A20,20 0 0,1 68.1,39.9 M39.9,68.1 A20,20 0 0,0 68.1,68.1"
+        android:strokeWidth="3.6" android:strokeLineCap="round" android:fillColor="#00000000" android:strokeAlpha="0.7">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="36" android:startY="36" android:endX="72" android:endY="72">
+                <item android:offset="0" android:color="#FFD9CCFF"/>
+                <item android:offset="1" android:color="#FFFFB3C4"/>
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

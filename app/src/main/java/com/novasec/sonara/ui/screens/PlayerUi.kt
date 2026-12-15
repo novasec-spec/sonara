@@ -97,6 +97,10 @@ import com.novasec.sonara.ui.components.Artwork
 import com.novasec.sonara.ui.components.Ic
 import com.novasec.sonara.ui.components.Ion
 import com.novasec.sonara.ui.components.LocalActions
+import com.novasec.sonara.ui.components.LocalHazeState
+import com.novasec.sonara.ui.components.glassBackdrop
+import com.novasec.sonara.ui.components.glassCard
+import com.novasec.sonara.ui.components.GlassIcon
 import com.novasec.sonara.ui.components.Routes
 import com.novasec.sonara.ui.theme.LocalLook
 import com.novasec.sonara.util.Format
@@ -131,10 +135,14 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
     val pos = rememberPosition(st.isPlaying)
     val frac = if (st.durationMs > 0) (pos.toFloat() / st.durationMs).coerceIn(0f, 1f) else 0f
     var drag by remember { mutableFloatStateOf(0f) }
+    // With the glass look, the mini player floats as frosted glass over the screen (see GlassShell).
+    val glass = LocalLook.current.glass && LocalHazeState.current != null
+    val shape = RoundedCornerShape(if (glass) 22.dp else 18.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = if (glass) 14.dp else 10.dp, vertical = 6.dp)
+            .then(if (glass) Modifier.glassBackdrop(shape) else Modifier)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = { if (drag < -40f) onExpand(); drag = 0f },
@@ -142,10 +150,10 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
                 )
             }
             .clickable(onClick = onExpand),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 2.dp,
-        shadowElevation = 6.dp,
+        shape = shape,
+        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = if (glass) 0.dp else 2.dp,
+        shadowElevation = if (glass) 0.dp else 6.dp,
     ) {
         Column {
             Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -230,14 +238,20 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
 
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCollapse) { Ic(Ion.chevronDown, "Close player", size = 26.dp) }
+                IconButton(onClick = onCollapse) {
+                    if (look.glass) GlassIcon(Ion.chevronDown, "Close player", size = 24.dp, bubble = 40.dp, tint = scheme.onSurface)
+                    else Ic(Ion.chevronDown, "Close player", size = 26.dp)
+                }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("PLAYING FROM", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp, color = scheme.onSurfaceVariant)
                     Text(source.ifBlank { "Your library" }, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = {
                     if (song != null) actions.songMenu(song, null) else onlineTrack?.let { actions.onlineMenu = it }
-                }) { Ic(Ion.more, "More options") }
+                }) {
+                    if (look.glass) GlassIcon(Ion.more, "More options", size = 20.dp, bubble = 40.dp, tint = scheme.onSurface)
+                    else Ic(Ion.more, "More options")
+                }
             }
 
             var expandedArt by remember { mutableStateOf(false) }
@@ -390,7 +404,11 @@ fun NowPlayingScreen(onCollapse: () -> Unit) {
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        .then(if (look.glass) Modifier.glassCard(RoundedCornerShape(26.dp)).padding(horizontal = 4.dp) else Modifier),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                ) {
                     IconButton(onClick = { actions.queueOpen = true }) { Ic(Ion.list, "Queue", tint = scheme.onSurfaceVariant) }
                     IconButton(onClick = { actions.sleepOpen = true }) {
                         Ic(Ion.moon, "Sleep timer", tint = if (sleepAt != null || stopAfter) accent else scheme.onSurfaceVariant)

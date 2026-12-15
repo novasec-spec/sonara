@@ -5,6 +5,7 @@ set -uo pipefail
 dir="$1"; out="$dir/out"; mkdir -p "$out"
 log="$out/smoke-log.txt"; : > "$log"
 pkg=com.novasec.sonara
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 pass=0; fail=0
 note() { echo "$*" | tee -a "$log"; }
 check() { if eval "$2"; then pass=$((pass+1)); note "PASS: $1"; else fail=$((fail+1)); note "FAIL: $1"; fi; }
@@ -30,6 +31,8 @@ PY2
         if [ -n "$w" ]; then adb shell input tap $w; else adb shell input keyevent KEYCODE_BACK; fi
         sleep 2; continue
       fi
+      # Rows covered by the floating glass bars are in the tree but can't be tapped; leave them out.
+      python3 "$here/hide-under-bars.py" "$out/ui.xml" 2>/dev/null
       return 0
     fi
     sleep 1
@@ -167,6 +170,8 @@ adb shell am start -W -n $pkg/.ui.MainActivity >> "$log" 2>&1
 sleep 6
 shot 01-home
 check "App is running after launch" "adb shell pidof $pkg >/dev/null"
+dump
+check "Glass look: the floating glass bars show" "grep -q 'glass_bars' '$out/ui.xml'"
 
 ui_tap "Library" && sleep 3 && shot 02-library-songs
 dump
@@ -647,6 +652,17 @@ adb shell cmd statusbar expand-notifications; sleep 2; shot 07-notification
 adb shell cmd statusbar collapse
 
 ui_tap "Search" ; sleep 2 ; shot 08-search
+
+# Glass look (Dec 15): on by default, and Settings can switch back to the solid look
+ui_tap_exact "Settings" ; sleep 3 ; shot 60-settings-glass
+ui_scroll_tap "Glass look" ; sleep 3 ; shot 61-glass-off
+dump
+check "Glass look switches off to the solid bar" "! grep -q 'glass_bars' '$out/ui.xml' && grep -q 'text=\"Home\"' '$out/ui.xml'"
+ui_tap "Glass look" ; sleep 3
+ui_tap_exact "Home" ; sleep 3 ; shot 62-glass-home
+dump
+check "Glass look switches back on" "grep -q 'glass_bars' '$out/ui.xml'"
+ui_tap_exact "Library" ; sleep 3 ; shot 63-glass-library
 
 adb logcat -d > "$out/logcat.txt"
 check "No crash in the log" "! grep -q 'FATAL EXCEPTION' '$out/logcat.txt' '$out/logcat-before-lyrics.txt'"

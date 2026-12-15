@@ -2,6 +2,7 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.bottomSpace
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +80,7 @@ fun EqualizerScreen(onBack: () -> Unit) {
     var naming by remember { mutableStateOf(false) }
     val selected = s.allPresets.firstOrNull { it.id == s.presetId }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(40.dp)) {
         item { ScreenTitle("Equalizer", Modifier.statusBarsPadding(), onBack = onBack) }
         item {
             Row(

@@ -2,6 +2,7 @@
 
 package com.novasec.sonara.ui.screens
 
+import com.novasec.sonara.ui.components.bottomSpace
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -95,7 +96,7 @@ fun AutomationScreen(onBack: () -> Unit) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = bottomSpace(32.dp)) {
         item { ScreenTitle("Automation", Modifier.statusBarsPadding(), onBack = onBack) }
 
         item { Group("Wake up to music") }

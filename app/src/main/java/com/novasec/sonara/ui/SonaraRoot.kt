@@ -1,5 +1,7 @@
 package com.novasec.sonara.ui
 
+import com.novasec.sonara.ui.components.glassOn
+import com.novasec.sonara.ui.components.GlassIcon
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -63,6 +65,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.novasec.sonara.container
+import com.novasec.sonara.ui.components.AboveBars
 import com.novasec.sonara.ui.components.ActionHost
 import com.novasec.sonara.ui.components.Ic
 import com.novasec.sonara.ui.components.Ion
@@ -94,15 +97,16 @@ import com.novasec.sonara.ui.screens.SearchScreen
 import com.novasec.sonara.ui.screens.SettingsScreen
 import com.novasec.sonara.ui.screens.SmartScreen
 import com.novasec.sonara.ui.screens.StatsScreen
+import com.novasec.sonara.ui.theme.LocalLook
 import com.novasec.sonara.ui.theme.Wordmark
 import kotlinx.coroutines.launch
 
 val AudioPermission: String =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
-private data class Tab(val route: String, val label: String, val icon: Int, val selectedIcon: Int)
+internal data class Tab(val route: String, val label: String, val icon: Int, val selectedIcon: Int)
 
-private val BottomTabs = listOf(
+internal val BottomTabs = listOf(
     Tab(Routes.HOME, "Home", Ion.home, Ion.homeFilled),
     Tab(Routes.SEARCH, "Search", Ion.search, Ion.searchFilled),
     Tab(Routes.LIBRARY, "Library", Ion.library, Ion.libraryFilled),
@@ -167,74 +171,89 @@ private fun MainShell(actions: UiActions) {
         app.player.clearError()
     }
 
+    val routes: @Composable (Modifier) -> Unit = { modifier ->
+        NavHost(
+            nav, startDestination = Routes.HOME,
+            modifier = modifier,
+            enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) },
+            popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) },
+        ) {
+            val back: () -> Unit = { nav.popBackStack() }
+            composable(Routes.HOME) { HomeScreen() }
+            composable(Routes.SEARCH) { SearchScreen() }
+            composable(Routes.LIBRARY) { LibraryScreen() }
+            composable(Routes.SETTINGS) { SettingsScreen(onBack = null) }
+            composable(Routes.DISCOVER) { DiscoverScreen() }
+            composable("discover/archive/{id}") { e -> ArchiveAlbumScreen(Uri.decode(e.arguments?.getString("id") ?: ""), back) }
+            composable(Routes.STATS) { StatsScreen(back) }
+            composable(Routes.EXCLUDED) { ExcludedFoldersScreen(back) }
+            composable(Routes.DUPLICATES) { DuplicatesScreen(back) }
+            composable(Routes.MISSING_ART) { MissingArtworkScreen(back) }
+            composable(Routes.EQUALIZER) { EqualizerScreen(back) }
+            composable(Routes.WRAPPED) { AboveBars { WrappedScreen(back) } }
+            composable(Routes.AUTOMATION) { AutomationScreen(back) }
+            composable(Routes.WIDGETS) { WidgetsScreen(back) }
+            composable("tags/album/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                val albumId = e.arguments?.getLong("id") ?: 0L
+                val lib by app.library.library.collectAsStateWithLifecycle()
+                // The song list is fixed when the screen opens: saving a new album name changes the album's id.
+                val ids = androidx.compose.runtime.saveable.rememberSaveable(albumId) {
+                    lib.albums.firstOrNull { it.id == albumId }?.songs?.map { it.id }.orEmpty().joinToString(",")
+                }
+                AboveBars { TagEditorScreen(ids.split(',').mapNotNull { it.toLongOrNull() }, back, albumMode = true) }
+            }
+            composable(
+                "lyrics/edit/{id}?tap={tap}",
+                listOf(navArgument("id") { type = NavType.LongType }, navArgument("tap") { type = NavType.BoolType; defaultValue = false }),
+            ) { e -> AboveBars { LyricsEditorScreen(e.arguments?.getLong("id") ?: 0L, e.arguments?.getBoolean("tap") ?: false, back) } }
+            composable("tags/{ids}") { e ->
+                val ids = e.arguments?.getString("ids").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+                AboveBars { TagEditorScreen(ids, back) }
+            }
+            composable("album/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> AlbumScreen(e.arguments?.getLong("id") ?: 0L, back) }
+            composable("playlist/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> PlaylistScreen(e.arguments?.getLong("id") ?: 0L, back) }
+            composable("artist/{name}") { e -> ArtistScreen(Uri.decode(e.arguments?.getString("name") ?: ""), back) }
+            composable("folder/{path}") { e -> FolderScreen(Uri.decode(e.arguments?.getString("path") ?: ""), back) }
+            composable("genre/{name}") { e -> GenreScreen(Uri.decode(e.arguments?.getString("name") ?: ""), back) }
+            composable("smart/{kind}") { e -> SmartScreen(e.arguments?.getString("kind") ?: "added", back) }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                Column {
-                    AnimatedVisibility(st.hasMedia, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                        MiniPlayer(onExpand = { actions.playerExpanded = true })
-                    }
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                        BottomTabs.forEach { t ->
-                            val selected = backStack?.destination?.hierarchy?.any { it.route == t.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { actions.open(t.route) },
-                                icon = { Ic(if (selected) t.selectedIcon else t.icon, t.label, size = 22.dp) },
-                                label = { Text(t.label) },
-                                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                            )
+        if (LocalLook.current.glass) {
+            GlassShell(
+                hasMedia = st.hasMedia,
+                snackbar = snackbar,
+                isSelected = { t -> backStack?.destination?.hierarchy?.any { it.route == t.route } == true },
+                onTab = { actions.open(it.route) },
+                onExpand = { actions.playerExpanded = true },
+                content = routes,
+            )
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {
+                    Column {
+                        AnimatedVisibility(st.hasMedia, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                            MiniPlayer(onExpand = { actions.playerExpanded = true })
+                        }
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+                            BottomTabs.forEach { t ->
+                                val selected = backStack?.destination?.hierarchy?.any { it.route == t.route } == true
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { actions.open(t.route) },
+                                    icon = { Ic(if (selected) t.selectedIcon else t.icon, t.label, size = 22.dp) },
+                                    label = { Text(t.label) },
+                                    colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                )
+                            }
                         }
                     }
-                }
-            },
-        ) { padding ->
-            NavHost(
-                nav, startDestination = Routes.HOME,
-                modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
-                enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) },
-                popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(120)) },
-            ) {
-                val back: () -> Unit = { nav.popBackStack() }
-                composable(Routes.HOME) { HomeScreen() }
-                composable(Routes.SEARCH) { SearchScreen() }
-                composable(Routes.LIBRARY) { LibraryScreen() }
-                composable(Routes.SETTINGS) { SettingsScreen(onBack = null) }
-                composable(Routes.DISCOVER) { DiscoverScreen() }
-                composable("discover/archive/{id}") { e -> ArchiveAlbumScreen(Uri.decode(e.arguments?.getString("id") ?: ""), back) }
-                composable(Routes.STATS) { StatsScreen(back) }
-                composable(Routes.EXCLUDED) { ExcludedFoldersScreen(back) }
-                composable(Routes.DUPLICATES) { DuplicatesScreen(back) }
-                composable(Routes.MISSING_ART) { MissingArtworkScreen(back) }
-                composable(Routes.EQUALIZER) { EqualizerScreen(back) }
-                composable(Routes.WRAPPED) { WrappedScreen(back) }
-                composable(Routes.AUTOMATION) { AutomationScreen(back) }
-                composable(Routes.WIDGETS) { WidgetsScreen(back) }
-                composable("tags/album/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e ->
-                    val albumId = e.arguments?.getLong("id") ?: 0L
-                    val lib by app.library.library.collectAsStateWithLifecycle()
-                    // The song list is fixed when the screen opens: saving a new album name changes the album's id.
-                    val ids = androidx.compose.runtime.saveable.rememberSaveable(albumId) {
-                        lib.albums.firstOrNull { it.id == albumId }?.songs?.map { it.id }.orEmpty().joinToString(",")
-                    }
-                    TagEditorScreen(ids.split(',').mapNotNull { it.toLongOrNull() }, back, albumMode = true)
-                }
-                composable(
-                    "lyrics/edit/{id}?tap={tap}",
-                    listOf(navArgument("id") { type = NavType.LongType }, navArgument("tap") { type = NavType.BoolType; defaultValue = false }),
-                ) { e -> LyricsEditorScreen(e.arguments?.getLong("id") ?: 0L, e.arguments?.getBoolean("tap") ?: false, back) }
-                composable("tags/{ids}") { e ->
-                    val ids = e.arguments?.getString("ids").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
-                    TagEditorScreen(ids, back)
-                }
-                composable("album/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> AlbumScreen(e.arguments?.getLong("id") ?: 0L, back) }
-                composable("playlist/{id}", listOf(navArgument("id") { type = NavType.LongType })) { e -> PlaylistScreen(e.arguments?.getLong("id") ?: 0L, back) }
-                composable("artist/{name}") { e -> ArtistScreen(Uri.decode(e.arguments?.getString("name") ?: ""), back) }
-                composable("folder/{path}") { e -> FolderScreen(Uri.decode(e.arguments?.getString("path") ?: ""), back) }
-                composable("genre/{name}") { e -> GenreScreen(Uri.decode(e.arguments?.getString("name") ?: ""), back) }
-                composable("smart/{kind}") { e -> SmartScreen(e.arguments?.getString("kind") ?: "added", back) }
+                },
+            ) { padding ->
+                routes(Modifier.padding(bottom = padding.calculateBottomPadding()))
             }
         }
 
@@ -264,7 +283,8 @@ private fun PermissionScreen(onGranted: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(96.dp).clip(CircleShape).background(primary.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+            if (glassOn) GlassIcon(Ion.headset, null, size = 44.dp, bubble = 96.dp, tint = primary, selected = true)
+            else Box(Modifier.size(96.dp).clip(CircleShape).background(primary.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
                 Ic(Ion.headset, null, size = 44.dp, tint = primary)
             }
             Spacer(Modifier.height(24.dp))

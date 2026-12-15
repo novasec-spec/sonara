@@ -44,6 +44,8 @@ data class SonaraLook(
     val compact: Boolean,
     val artworkColors: Boolean,
     val blur: Boolean,
+    /** Frosted glass bottom bar, cards and icon bubbles. */
+    val glass: Boolean = true,
 )
 
 val LocalLook = staticCompositionLocalOf { SonaraLook(true, false, Accents[0].color, false, false, true, true) }
@@ -147,7 +149,7 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
             ctl.isAppearanceLightNavigationBars = !dark
         }
     }
-    val look = SonaraLook(dark, amoled, scheme.primary, settings.reducedMotion, settings.compactLists, settings.artworkColors, settings.blurBackground)
+    val look = SonaraLook(dark, amoled, scheme.primary, settings.reducedMotion, settings.compactLists, settings.artworkColors, settings.blurBackground, settings.glassLook)
     CompositionLocalProvider(LocalLook provides look) {
         MaterialTheme(colorScheme = scheme, typography = SonaraTypography, content = content)
     }

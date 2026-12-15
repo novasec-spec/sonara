@@ -66,6 +66,15 @@ Status marks: done (built and covered by unit or emulator tests), built (written
 | lyrics.ovh as a second free lookup | built | reached from GitHub's servers during development; not checked inside the app |
 | Settings: model, language, remove models | built | |
 
+## Glass look (Dec 15)
+| Area | Status | Notes |
+|---|---|---|
+| Floating frosted tab bar and mini player over the content | built | real background blur with Haze 1.6.10 on Android 12+, a soft tint below that; lists get extra bottom room so their last row clears the bars |
+| Glass icon bubbles (Settings, stat tiles, empty screens, Now Playing) and glass cards (Home, Stats) | built | |
+| Glass app icon | built | the earlier icon is kept as `ic_launcher_*_classic` |
+| Settings > Appearance > Glass look (on by default) | built | off brings back the solid bar and cards exactly as before |
+| Emulator checks | written | glass bars show, switch off and back on; the test now ignores rows hidden under the bars (`scripts/hide-under-bars.py`). Not yet run: GitHub stopped jobs on the account over billing |
+
 ## Later milestones
 - More online sources where a legitimate API exists
 
